@@ -1,0 +1,6 @@
+{
+  "name": "ইমন টাইলস এন্ড স্যানিটারি - Tiles & Sanitary Billing",
+  "description": "ইমন টাইলস এন্ড স্যানিটারি — টাইলস, স্যানিটারি ও সাধারণ পণ্য ইনভেন্টরি এবং বিলিং সফটওয়্যার (Invoice, Challan, Customer, Product, Pay Receipt, Reports)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

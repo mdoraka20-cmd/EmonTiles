@@ -1,0 +1,6 @@
+{
+  "name": "MOCCA TILES & FITTINGS - Tiles & Inventory Billing",
+  "description": "টাইলস ও সাধারণ পণ্য ইনভেন্টরি এবং বিলিং সফটওয়্যার (Invoice, Challan, Customer, Product, Pay Receipt, Reports) - demo.orsit.xyz",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

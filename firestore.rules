@@ -1,0 +1,348 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helpers
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidShopConfig(data) {
+      return data.keys().hasAll(['name', 'address']) &&
+        data.keys().hasOnly([
+          'name', 'address', 'phones', 'web', 'note', 'preparedBy',
+          'startInvoiceNo', 'footerText', 'logoUrl'
+        ]) &&
+        isStr(data.name, 200) &&
+        isStr(data.address, 500) &&
+        (!('phones' in data) || data.phones == null || isStr(data.phones, 200)) &&
+        (!('web' in data) || data.web == null || isStr(data.web, 200)) &&
+        (!('note' in data) || data.note == null || isStr(data.note, 2000)) &&
+        (!('preparedBy' in data) || data.preparedBy == null || isStr(data.preparedBy, 150)) &&
+        (!('startInvoiceNo' in data) || data.startInvoiceNo == null || isStr(data.startInvoiceNo, 50)) &&
+        (!('footerText' in data) || data.footerText == null || isStr(data.footerText, 500)) &&
+        (!('logoUrl' in data) || data.logoUrl == null || isStr(data.logoUrl, 900000));
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'price']) &&
+        data.keys().hasOnly([
+          'id', 'code', 'category', 'vendor', 'grade', 'name', 'isTile',
+          'w', 'h', 'scm', 'sftPack', 'qtyPack', 'rate', 'price',
+          'stockBox', 'stockPiece', 'stockSft'
+        ]) &&
+        data.id is number &&
+        isStr(data.code, 100) &&
+        isStr(data.name, 300) &&
+        data.price is number &&
+        (!('category' in data) || data.category == null || isStr(data.category, 150)) &&
+        (!('vendor' in data) || data.vendor == null || isStr(data.vendor, 150)) &&
+        (!('grade' in data) || data.grade == null || isStr(data.grade, 50)) &&
+        (!('isTile' in data) || data.isTile == null || data.isTile is bool) &&
+        (!('w' in data) || data.w == null || data.w is number) &&
+        (!('h' in data) || data.h == null || data.h is number) &&
+        (!('scm' in data) || data.scm == null || data.scm is number) &&
+        (!('sftPack' in data) || data.sftPack == null || data.sftPack is number) &&
+        (!('qtyPack' in data) || data.qtyPack == null || data.qtyPack is number) &&
+        (!('rate' in data) || data.rate == null || data.rate is number) &&
+        (!('stockBox' in data) || data.stockBox == null || data.stockBox is number) &&
+        (!('stockPiece' in data) || data.stockPiece == null || data.stockPiece is number) &&
+        (!('stockSft' in data) || data.stockSft == null || data.stockSft is number);
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['id', 'name']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'address', 'phone', 'deal', 'openDue',
+          'smsOptOut', 'smsConsent', 'smsConsentUpdatedAt'
+        ]) &&
+        data.id is number &&
+        isStr(data.name, 200) &&
+        (!('address' in data) || data.address == null || isStr(data.address, 500)) &&
+        (!('phone' in data) || data.phone == null || isStr(data.phone, 50)) &&
+        (!('deal' in data) || data.deal == null || isStr(data.deal, 200)) &&
+        (!('openDue' in data) || data.openDue == null || data.openDue is number) &&
+        (!('smsOptOut' in data) || data.smsOptOut == null || data.smsOptOut is bool) &&
+        (!('smsConsent' in data) || data.smsConsent == null || data.smsConsent is bool) &&
+        (!('smsConsentUpdatedAt' in data) || data.smsConsentUpdatedAt == null || isStr(data.smsConsentUpdatedAt, 100));
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll(['no', 'custId', 'custName']) &&
+        data.keys().hasOnly([
+          'no', 'date', 'custId', 'custName', 'address', 'phone', 'deal',
+          'comment', 'labor', 'discount', 'prevDue', 'cash', 'bank', 'bkash',
+          'deliveryStatus', 'preparedBy', 'items'
+        ]) &&
+        data.no is number &&
+        data.custId is number &&
+        isStr(data.custName, 200) &&
+        (!('date' in data) || data.date == null || isStr(data.date, 100)) &&
+        (!('address' in data) || data.address == null || isStr(data.address, 500)) &&
+        (!('phone' in data) || data.phone == null || isStr(data.phone, 50)) &&
+        (!('deal' in data) || data.deal == null || isStr(data.deal, 200)) &&
+        (!('comment' in data) || data.comment == null || isStr(data.comment, 1000)) &&
+        (!('labor' in data) || data.labor == null || data.labor is number) &&
+        (!('discount' in data) || data.discount == null || data.discount is number) &&
+        (!('prevDue' in data) || data.prevDue == null || data.prevDue is number) &&
+        (!('cash' in data) || data.cash == null || data.cash is number) &&
+        (!('bank' in data) || data.bank == null || data.bank is number) &&
+        (!('bkash' in data) || data.bkash == null || data.bkash is number) &&
+        (!('deliveryStatus' in data) || data.deliveryStatus == null || data.deliveryStatus in ['pending', 'partial', 'delivered']) &&
+        (!('preparedBy' in data) || data.preparedBy == null || isStr(data.preparedBy, 150)) &&
+        (!('items' in data) || (data.items is list && data.items.size() <= 500));
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['id', 'custId', 'amount']) &&
+        data.keys().hasOnly(['id', 'date', 'custId', 'custName', 'amount', 'discount', 'remark', 'method', 'preparedBy']) &&
+        data.id is number &&
+        data.custId is number &&
+        data.amount is number &&
+        (!('date' in data) || data.date == null || isStr(data.date, 100)) &&
+        (!('custName' in data) || data.custName == null || isStr(data.custName, 200)) &&
+        (!('discount' in data) || data.discount == null || data.discount is number) &&
+        (!('remark' in data) || data.remark == null || isStr(data.remark, 500)) &&
+        (!('method' in data) || data.method == null || isStr(data.method, 100)) &&
+        (!('preparedBy' in data) || data.preparedBy == null || isStr(data.preparedBy, 150));
+    }
+
+    function isValidTxn(data) {
+      return data.keys().hasAll(['id', 'head', 'amount']) &&
+        data.keys().hasOnly(['id', 'date', 'isIncome', 'head', 'amount']) &&
+        data.id is number &&
+        isStr(data.head, 200) &&
+        data.amount is number &&
+        (!('date' in data) || data.date == null || isStr(data.date, 100)) &&
+        (!('isIncome' in data) || data.isIncome == null || data.isIncome is bool);
+    }
+
+    function isValidDealer(data) {
+      return data.keys().hasAll(['id', 'name']) &&
+        data.keys().hasOnly(['id', 'name', 'phone', 'address', 'note']) &&
+        data.id is number &&
+        isStr(data.name, 200) &&
+        (!('phone' in data) || data.phone == null || isStr(data.phone, 50)) &&
+        (!('address' in data) || data.address == null || isStr(data.address, 500)) &&
+        (!('note' in data) || data.note == null || isStr(data.note, 1000));
+    }
+
+    function isValidAppUser(data) {
+      return data.keys().hasAll(['id', 'username', 'role']) &&
+        data.keys().hasOnly(['id', 'name', 'username', 'password', 'role', 'phone', 'createdAt']) &&
+        isStr(data.id, 128) &&
+        isStr(data.username, 100) &&
+        data.role in ['admin', 'staff'] &&
+        (!('name' in data) || data.name == null || isStr(data.name, 150)) &&
+        (!('password' in data) || data.password == null || isStr(data.password, 200)) &&
+        (!('phone' in data) || data.phone == null || isStr(data.phone, 50)) &&
+        (!('createdAt' in data) || data.createdAt == null || isStr(data.createdAt, 100));
+    }
+
+    function isValidStockInRecord(data) {
+      return data.keys().hasAll(['id', 'vendorName']) &&
+        data.keys().hasOnly([
+          'id', 'vendorName', 'vendorChallanNo', 'referenceNo',
+          'date', 'note', 'totalAmount', 'receivedBy', 'items'
+        ]) &&
+        data.id is number &&
+        isStr(data.vendorName, 200) &&
+        (!('vendorChallanNo' in data) || data.vendorChallanNo == null || isStr(data.vendorChallanNo, 150)) &&
+        (!('referenceNo' in data) || data.referenceNo == null || isStr(data.referenceNo, 150)) &&
+        (!('date' in data) || data.date == null || isStr(data.date, 100)) &&
+        (!('note' in data) || data.note == null || isStr(data.note, 1000)) &&
+        (!('totalAmount' in data) || data.totalAmount == null || data.totalAmount is number) &&
+        (!('receivedBy' in data) || data.receivedBy == null || isStr(data.receivedBy, 150)) &&
+        (!('items' in data) || (data.items is list && data.items.size() <= 500));
+    }
+
+    function isValidDeliveryChallan(data) {
+      return data.keys().hasAll(['id', 'challanNo', 'invoiceNo']) &&
+        data.keys().hasOnly([
+          'id', 'challanNo', 'outType', 'manualRefNo', 'invoiceNo',
+          'custId', 'custName', 'address', 'phone', 'deal', 'date',
+          'vehicleNo', 'driverName', 'driverPhone', 'note', 'dispatchedBy', 'items'
+        ]) &&
+        data.id is number &&
+        isStr(data.challanNo, 100) &&
+        data.invoiceNo is number &&
+        (!('outType' in data) || data.outType == null || data.outType in ['challan', 'manual']) &&
+        (!('manualRefNo' in data) || data.manualRefNo == null || isStr(data.manualRefNo, 150)) &&
+        (!('custId' in data) || data.custId == null || data.custId is number) &&
+        (!('custName' in data) || data.custName == null || isStr(data.custName, 200)) &&
+        (!('address' in data) || data.address == null || isStr(data.address, 500)) &&
+        (!('phone' in data) || data.phone == null || isStr(data.phone, 50)) &&
+        (!('deal' in data) || data.deal == null || isStr(data.deal, 200)) &&
+        (!('date' in data) || data.date == null || isStr(data.date, 100)) &&
+        (!('vehicleNo' in data) || data.vehicleNo == null || isStr(data.vehicleNo, 100)) &&
+        (!('driverName' in data) || data.driverName == null || isStr(data.driverName, 150)) &&
+        (!('driverPhone' in data) || data.driverPhone == null || isStr(data.driverPhone, 50)) &&
+        (!('note' in data) || data.note == null || isStr(data.note, 1000)) &&
+        (!('dispatchedBy' in data) || data.dispatchedBy == null || isStr(data.dispatchedBy, 150)) &&
+        (!('items' in data) || (data.items is list && data.items.size() <= 500));
+    }
+
+    function isValidMetadata(data) {
+      return data.keys().hasOnly([
+        'categories', 'vendors', 'paymentMethods', 'staffPerms', 'bootstrapped',
+        'enabled', 'message', 'companyName', 'phones', 'serviceMessage',
+        'updatedAt', 'updatedBy', 'smsEnabled', 'activeProvider', 'senderId',
+        'costPerSms', 'duplicateWindowMinutes', 'requireConsent', 'appendOptOutText',
+        'customApiUrl', 'customBalanceUrl', 'customAuthHeader', 'templates'
+      ]) &&
+      (!('categories' in data) || (data.categories is list && data.categories.size() <= 200)) &&
+      (!('vendors' in data) || (data.vendors is list && data.vendors.size() <= 200)) &&
+      (!('paymentMethods' in data) || (data.paymentMethods is list && data.paymentMethods.size() <= 50)) &&
+      (!('staffPerms' in data) || data.staffPerms is map) &&
+      (!('bootstrapped' in data) || data.bootstrapped is bool) &&
+      (!('enabled' in data) || data.enabled is bool) &&
+      (!('message' in data) || data.message == null || isStr(data.message, 2000)) &&
+      (!('companyName' in data) || data.companyName == null || isStr(data.companyName, 200)) &&
+      (!('phones' in data) || data.phones == null || isStr(data.phones, 300)) &&
+      (!('serviceMessage' in data) || data.serviceMessage == null || isStr(data.serviceMessage, 2000)) &&
+      (!('updatedAt' in data) || data.updatedAt == null || isStr(data.updatedAt, 100)) &&
+      (!('updatedBy' in data) || data.updatedBy == null || isStr(data.updatedBy, 150)) &&
+      (!('smsEnabled' in data) || data.smsEnabled is bool) &&
+      (!('activeProvider' in data) || data.activeProvider == null || isStr(data.activeProvider, 60)) &&
+      (!('senderId' in data) || data.senderId == null || isStr(data.senderId, 100)) &&
+      (!('costPerSms' in data) || data.costPerSms == null || data.costPerSms is number) &&
+      (!('duplicateWindowMinutes' in data) || data.duplicateWindowMinutes == null || data.duplicateWindowMinutes is number) &&
+      (!('requireConsent' in data) || data.requireConsent is bool) &&
+      (!('appendOptOutText' in data) || data.appendOptOutText is bool) &&
+      (!('customApiUrl' in data) || data.customApiUrl == null || isStr(data.customApiUrl, 500)) &&
+      (!('customBalanceUrl' in data) || data.customBalanceUrl == null || isStr(data.customBalanceUrl, 500)) &&
+      (!('customAuthHeader' in data) || data.customAuthHeader == null || isStr(data.customAuthHeader, 100)) &&
+      (!('templates' in data) || (data.templates is list && data.templates.size() <= 50));
+    }
+
+    function isValidSmsLog(data) {
+      return data.keys().hasAll(['id', 'phone', 'message', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'date', 'custId', 'custName', 'phone', 'triggerType',
+          'referenceNo', 'message', 'provider', 'providerMessageId',
+          'status', 'deliveryStatus', 'isUnicode', 'parts', 'cost', 'sentBy', 'error'
+        ]) &&
+        data.id is number &&
+        isStr(data.phone, 50) &&
+        isStr(data.message, 2000) &&
+        data.status in ['SENT', 'DELIVERED', 'FAILED', 'SKIPPED_DUPLICATE', 'SKIPPED_OPT_OUT'] &&
+        (!('date' in data) || data.date == null || isStr(data.date, 100)) &&
+        (!('custId' in data) || data.custId == null || data.custId is number) &&
+        (!('custName' in data) || data.custName == null || isStr(data.custName, 200)) &&
+        (!('triggerType' in data) || data.triggerType == null || isStr(data.triggerType, 50)) &&
+        (!('referenceNo' in data) || data.referenceNo == null || isStr(data.referenceNo, 100)) &&
+        (!('provider' in data) || data.provider == null || isStr(data.provider, 60)) &&
+        (!('providerMessageId' in data) || data.providerMessageId == null || isStr(data.providerMessageId, 200)) &&
+        (!('deliveryStatus' in data) || data.deliveryStatus == null || data.deliveryStatus in ['DELIVERED', 'SENT', 'PENDING', 'FAILED']) &&
+        (!('isUnicode' in data) || data.isUnicode == null || data.isUnicode is bool) &&
+        (!('parts' in data) || data.parts == null || data.parts is number) &&
+        (!('cost' in data) || data.cost == null || data.cost is number) &&
+        (!('sentBy' in data) || data.sentBy == null || isStr(data.sentBy, 150)) &&
+        (!('error' in data) || data.error == null || isStr(data.error, 1000));
+    }
+
+    // Shop Configuration
+    match /shop/{configId} {
+      allow list: if true;
+      allow get, delete: if isValidId(configId);
+      allow create, update: if isValidId(configId) && isValidShopConfig(incoming());
+    }
+
+    // Products
+    match /products/{productId} {
+      allow list: if true;
+      allow get, delete: if isValidId(productId);
+      allow create, update: if isValidId(productId) && isValidProduct(incoming());
+    }
+
+    // Customers
+    match /customers/{customerId} {
+      allow list: if true;
+      allow get, delete: if isValidId(customerId);
+      allow create, update: if isValidId(customerId) && isValidCustomer(incoming());
+    }
+
+    // Invoices
+    match /invoices/{invoiceNo} {
+      allow list: if true;
+      allow get, delete: if isValidId(invoiceNo);
+      allow create, update: if isValidId(invoiceNo) && isValidInvoice(incoming());
+    }
+
+    // Payments
+    match /payments/{paymentId} {
+      allow list: if true;
+      allow get, delete: if isValidId(paymentId);
+      allow create, update: if isValidId(paymentId) && isValidPayment(incoming());
+    }
+
+    // Transactions (Income & Expenses)
+    match /txns/{txnId} {
+      allow list: if true;
+      allow get, delete: if isValidId(txnId);
+      allow create, update: if isValidId(txnId) && isValidTxn(incoming());
+    }
+
+    // Dealers
+    match /dealers/{dealerId} {
+      allow list: if true;
+      allow get, delete: if isValidId(dealerId);
+      allow create, update: if isValidId(dealerId) && isValidDealer(incoming());
+    }
+
+    // Application Users
+    match /users/{userId} {
+      allow list: if true;
+      allow get, delete: if isValidId(userId);
+      allow create, update: if isValidId(userId) && isValidAppUser(incoming());
+    }
+
+    // Stock In Records
+    match /stockInRecords/{stockInId} {
+      allow list: if true;
+      allow get, delete: if isValidId(stockInId);
+      allow create, update: if isValidId(stockInId) && isValidStockInRecord(incoming());
+    }
+
+    // Delivery Challans
+    match /deliveryChallans/{challanId} {
+      allow list: if true;
+      allow get, delete: if isValidId(challanId);
+      allow create, update: if isValidId(challanId) && isValidDeliveryChallan(incoming());
+    }
+
+    // Metadata (Categories, Vendors, Staff Permissions, Notice, Contacts, SMS Settings)
+    match /metadata/{metaId} {
+      allow list: if true;
+      allow get, delete: if isValidId(metaId);
+      allow create, update: if isValidId(metaId) && isValidMetadata(incoming());
+    }
+
+    // SMS Logs & Delivery Reports
+    match /smsLogs/{logId} {
+      allow list: if true;
+      allow get, delete: if isValidId(logId);
+      allow create, update: if isValidId(logId) && isValidSmsLog(incoming());
+    }
+
+    // Connection testing
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+      allow list, write: if false;
+    }
+  }
+}
