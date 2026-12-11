@@ -1,4 +1,4 @@
-name: Deploy to cPanel via FTP
+name: Build cPanel Zip & Deploy
 
 on:
   push:
@@ -8,6 +8,8 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -21,8 +23,42 @@ jobs:
         run: |
           npm install --legacy-peer-deps
           npm run build
+          rm -rf dist/assets/aistudio
 
-      - name: Upload built dist files to cPanel
+      - name: Create cPanel deploy ZIP
+        run: |
+          cd dist
+          zip -r ../emontiles-cpanel.zip .
+
+      - name: Upload cPanel ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: emontiles-cpanel-zip
+          path: emontiles-cpanel.zip
+
+      - name: Publish cPanel ZIP to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: cpanel-latest
+          name: Emon Tiles cPanel Build (Latest)
+          files: emontiles-cpanel.zip
+          prerelease: false
+
+      - name: Check FTP configuration
+        id: check_ftp
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          if [ -n "$FTP_SERVER" ] && [ -n "$FTP_USERNAME" ] && [ -n "$FTP_PASSWORD" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload built dist files to cPanel (if FTP secrets configured)
+        if: steps.check_ftp.outputs.enabled == 'true'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.6
         with:
           server: ${{ secrets.FTP_SERVER }}
