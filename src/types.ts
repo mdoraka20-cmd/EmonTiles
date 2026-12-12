@@ -119,6 +119,8 @@ export interface Invoice {
   bank: number;
   bkash: number;
   deliveryStatus?: 'pending' | 'partial' | 'delivered';
+  sentToChallan?: boolean;
+  challanSentItemsKey?: string;
   preparedBy?: string;
   items: Item[];
 }
@@ -190,6 +192,7 @@ export interface DeliveryChallan {
   challanNo: string;
   outType?: 'challan' | 'manual';
   manualRefNo?: string;
+  referenceNo?: string;
   invoiceNo: number;
   custId: number;
   custName: string;

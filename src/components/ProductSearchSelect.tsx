@@ -14,6 +14,7 @@ interface ProductSearchSelectProps {
   disabled?: boolean;
   addedProductIds?: number[];
   addedProductCodes?: string[];
+  defaultInStockOnly?: boolean;
 }
 
 const normalizeSearchToken = (s: string) => s.toLowerCase().replace(/[\s\-_*]+/g, '');
@@ -27,6 +28,7 @@ export const ProductSearchSelect: React.FC<ProductSearchSelectProps> = ({
   disabled = false,
   addedProductIds = [],
   addedProductCodes = [],
+  defaultInStockOnly = false,
 }) => {
   const { tr } = useLanguage();
   const resolvedPlaceholder =
@@ -37,9 +39,10 @@ export const ProductSearchSelect: React.FC<ProductSearchSelectProps> = ({
     );
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [inStockOnly, setInStockOnly] = useState<boolean>(defaultInStockOnly);
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
-  const [visibleLimit, setVisibleLimit] = useState(1000);
+  const [visibleLimit, setVisibleLimit] = useState(() => Math.max(2000, products.length));
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -60,10 +63,13 @@ export const ProductSearchSelect: React.FC<ProductSearchSelectProps> = ({
 
   // Filter & rank ALL matching products (no hard 40/50 cap hiding catalog or newly added products)
   const filteredProducts = React.useMemo(() => {
-    const base =
+    let base =
       selectedCategory === 'all'
         ? products
         : products.filter((p) => (p.category || '').trim() === selectedCategory);
+    if (inStockOnly) {
+      base = base.filter((p) => (p.stockBox || 0) > 0 || (p.stockPiece || 0) > 0 || (p.stockSft || 0) > 0);
+    }
 
     const q = query.toLowerCase().trim();
     if (!q) {
@@ -126,7 +132,7 @@ export const ProductSearchSelect: React.FC<ProductSearchSelectProps> = ({
     });
 
     return scored.map((s) => s.prod);
-  }, [products, query, selectedCategory]);
+  }, [products, query, selectedCategory, inStockOnly]);
 
   const visibleProducts = React.useMemo(
     () => filteredProducts.slice(0, visibleLimit),
@@ -136,8 +142,8 @@ export const ProductSearchSelect: React.FC<ProductSearchSelectProps> = ({
   // Reset highlighted index & visible window when filter changes
   useEffect(() => {
     setHighlightedIndex(0);
-    setVisibleLimit(1000);
-  }, [query, selectedCategory]);
+    setVisibleLimit(Math.max(2000, products.length));
+  }, [query, selectedCategory, inStockOnly, products.length]);
 
   // Close when clicking outside
   useEffect(() => {
@@ -320,7 +326,7 @@ export const ProductSearchSelect: React.FC<ProductSearchSelectProps> = ({
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
-                className="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] text-slate-800 font-semibold max-w-[170px]"
+                className="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] text-slate-800 font-semibold max-w-[150px]"
               >
                 <option value="all">{tr(`সব ক্যাটাগরি (${products.length})`, `All Categories (${products.length})`)}</option>
                 {categories.map((cat) => (
@@ -329,8 +335,20 @@ export const ProductSearchSelect: React.FC<ProductSearchSelectProps> = ({
                   </option>
                 ))}
               </select>
+              <label
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[10px] font-bold text-slate-700 cursor-pointer select-none"
+              >
+                <input
+                  type="checkbox"
+                  checked={inStockOnly}
+                  onChange={(e) => setInStockOnly(e.target.checked)}
+                  className="accent-emerald-700"
+                />
+                {tr('স্টক আছে', 'In Stock')}
+              </label>
               <span className="hidden sm:inline text-[10px] text-slate-500">
-                {tr('↑ ↓ ও Enter দিয়ে বাছুন', 'Use ↑ ↓ & Enter to select')}
+                {tr('↑ ↓ Enter', '↑ ↓ Enter')}
               </span>
             </div>
             <div className="flex items-center gap-1.5">

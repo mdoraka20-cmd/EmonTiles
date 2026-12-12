@@ -79,6 +79,8 @@
         "bank": { "type": "number", "description": "Bank paid" },
         "bkash": { "type": "number", "description": "bKash paid" },
         "deliveryStatus": { "type": "string", "description": "Delivery status: pending, partial, delivered" },
+        "sentToChallan": { "type": "boolean", "description": "Whether invoice was sent to pending challan queue" },
+        "challanSentItemsKey": { "type": "string", "description": "Deterministic signature of items when sent to challan queue" },
         "preparedBy": { "type": "string", "description": "Name of logged-in user who prepared the invoice" },
         "items": { "type": "array", "description": "List of sold items" }
       },
@@ -168,6 +170,7 @@
         "challanNo": { "type": "string", "description": "Challan code or manual stock out code" },
         "outType": { "type": "string", "description": "Stock out source type: challan or manual" },
         "manualRefNo": { "type": "string", "description": "Manual reference number when outType is manual" },
+        "referenceNo": { "type": "string", "description": "Optional external reference number for manual stock out" },
         "invoiceNo": { "type": "number", "description": "Reference invoice number (0 for manual stock out)" },
         "custId": { "type": "number", "description": "Customer ID" },
         "custName": { "type": "string", "description": "Customer name" },

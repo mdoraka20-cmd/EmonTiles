@@ -25,9 +25,34 @@ import {
   AlertTriangle,
   MessageSquare,
   Package,
+  Lock,
 } from 'lucide-react';
 import { ProductSearchSelect } from './ProductSearchSelect';
 import { useLanguage } from '../contexts/LanguageContext';
+
+const getInvoiceItemsSignature = (items: Item[] = []): string => {
+  return [...items]
+    .map(
+      (it) =>
+        `${it.productId}:${Number(it.box) || 0}:${Number(it.piece) || 0}:${Math.round(
+          (Number(it.sft) || 0) * 100
+        )}`
+    )
+    .sort()
+    .join('|');
+};
+
+const isSavedInvoiceSendLocked = (inv?: Invoice | null): boolean => {
+  if (!inv) return false;
+  const currentSig = getInvoiceItemsSignature(inv.items || []);
+  if (inv.sentToChallan) {
+    return !inv.challanSentItemsKey || inv.challanSentItemsKey === currentSig;
+  }
+  if (inv.deliveryStatus === 'delivered' && !inv.challanSentItemsKey) {
+    return true;
+  }
+  return false;
+};
 
 interface OrderViewProps {
   products: Product[];
@@ -517,6 +542,33 @@ export const OrderView: React.FC<OrderViewProps> = ({
   const totalPaid = cashVal + bankVal + bkashVal;
   const dueBalance = netPayable - totalPaid;
 
+  // Check if Left Panel invoice is locked from re-sending to challan without product update
+  const liveEditingInvoice = useMemo(
+    () => (editingNo > 0 ? invoices.find((i) => i.no === editingNo) || null : null),
+    [editingNo, invoices]
+  );
+
+  const isLeftSendToChallanLocked = useMemo(() => {
+    if (!liveEditingInvoice) return false;
+    const currentLinesSig = getInvoiceItemsSignature(lines);
+    if (liveEditingInvoice.sentToChallan) {
+      const sentSig =
+        liveEditingInvoice.challanSentItemsKey ||
+        getInvoiceItemsSignature(liveEditingInvoice.items || []);
+      return currentLinesSig === sentSig;
+    }
+    if (liveEditingInvoice.deliveryStatus === 'delivered' && !liveEditingInvoice.challanSentItemsKey) {
+      const origSig = getInvoiceItemsSignature(liveEditingInvoice.items || []);
+      return currentLinesSig === origSig;
+    }
+    return false;
+  }, [liveEditingInvoice, lines]);
+
+  const isRightSendToChallanLocked = useMemo(
+    () => isSavedInvoiceSendLocked(selectedRightInvoice),
+    [selectedRightInvoice]
+  );
+
   // Full payment button
   const handleFullPayment = () => {
     const rest = netPayable - bankVal - bkashVal;
@@ -545,6 +597,16 @@ export const OrderView: React.FC<OrderViewProps> = ({
         );
         return;
       }
+    }
+
+    if (sendToDeliveryQueue && editingNo > 0 && isLeftSendToChallanLocked) {
+      setStatusMsg(
+        tr(
+          `ইনভয়েস #${editingNo} ইতিমধ্যে চালানে পাঠানো হয়েছে — প্রোডাক্ট আপডেট না করে পুনরায় পাঠানো যাবে না।`,
+          `Invoice #${editingNo} was already sent to challan — update products before sending again.`
+        )
+      );
+      return;
     }
 
     if (lines.length === 0) {
@@ -600,6 +662,40 @@ export const OrderView: React.FC<OrderViewProps> = ({
     const effectivePrevDue = isNewlyCreatedCustomer ? 0 : previousDue;
     const currentNo = editingNo > 0 ? editingNo : invoiceNo;
     const liveExistingInv = editingNo > 0 ? invoices.find((i) => i.no === currentNo) : undefined;
+    const linesSig = getInvoiceItemsSignature(lines);
+    const existingSentSig =
+      liveExistingInv?.challanSentItemsKey ||
+      (liveExistingInv ? getInvoiceItemsSignature(liveExistingInv.items || []) : '');
+    const productsChangedSinceSent = Boolean(liveExistingInv && linesSig !== existingSentSig);
+
+    const nextDeliveryStatus: 'pending' | 'partial' | 'delivered' = sendToDeliveryQueue
+      ? liveExistingInv?.deliveryStatus === 'partial'
+        ? 'partial'
+        : 'pending'
+      : editingNo > 0
+      ? productsChangedSinceSent
+        ? liveExistingInv?.deliveryStatus === 'partial'
+          ? 'partial'
+          : 'pending'
+        : liveExistingInv?.deliveryStatus || selectedRightInvoice?.deliveryStatus || 'pending'
+      : 'pending';
+
+    const nextSentToChallan = sendToDeliveryQueue
+      ? true
+      : editingNo > 0
+      ? productsChangedSinceSent
+        ? false
+        : Boolean(liveExistingInv?.sentToChallan)
+      : false;
+
+    const nextChallanSentItemsKey = sendToDeliveryQueue
+      ? linesSig
+      : editingNo > 0
+      ? productsChangedSinceSent
+        ? ''
+        : liveExistingInv?.challanSentItemsKey || ''
+      : '';
+
     const inv: Invoice = {
       no: currentNo,
       date: `${salesDate} ${getNowLocalTimeStr()}`,
@@ -620,11 +716,9 @@ export const OrderView: React.FC<OrderViewProps> = ({
         editingNo > 0
           ? liveExistingInv?.preparedBy || currentUser?.name || StorageService.getCurrentUser().name
           : currentUser?.name || StorageService.getCurrentUser().name,
-      deliveryStatus: sendToDeliveryQueue
-        ? 'pending'
-        : editingNo > 0
-        ? liveExistingInv?.deliveryStatus || selectedRightInvoice?.deliveryStatus || 'pending'
-        : 'pending',
+      deliveryStatus: nextDeliveryStatus,
+      sentToChallan: nextSentToChallan,
+      challanSentItemsKey: nextChallanSentItemsKey,
     };
 
     onSaveInvoice(inv, printKind);
@@ -743,13 +837,33 @@ export const OrderView: React.FC<OrderViewProps> = ({
     setInvoiceToChangeDeal(null);
   };
 
-  // Mark invoice for delivery queue
+  // Mark invoice for delivery queue (locked until products change)
   const handleSendInvoiceToDelivery = (inv: Invoice) => {
+    if (isSavedInvoiceSendLocked(inv)) {
+      setStatusMsg(
+        tr(
+          `ইনভয়েস #${inv.no} ইতিমধ্যে চালানে পাঠানো হয়েছে — প্রোডাক্ট আপডেট না করে পুনরায় সেন্ড করা যাবে না।`,
+          `Invoice #${inv.no} was already sent to challan — update products before sending again.`
+        )
+      );
+      setTimeout(() => setStatusMsg(''), 4500);
+      return;
+    }
     const invoicesList = StorageService.getInvoices();
     const idx = invoicesList.findIndex((i) => i.no === inv.no);
     if (idx !== -1) {
-      invoicesList[idx].deliveryStatus = 'pending';
+      const updatedInv: Invoice = {
+        ...invoicesList[idx],
+        deliveryStatus: invoicesList[idx].deliveryStatus === 'partial' ? 'partial' : 'pending',
+        sentToChallan: true,
+        challanSentItemsKey: getInvoiceItemsSignature(invoicesList[idx].items || []),
+      };
+      invoicesList[idx] = updatedInv;
       StorageService.saveInvoices(invoicesList);
+      FirestoreSyncService.syncSaveInvoice(updatedInv).catch(console.error);
+      if (selectedRightInvoice?.no === inv.no) {
+        setSelectedRightInvoice(updatedInv);
+      }
       if (onUpdateInvoiceDeal) {
         onUpdateInvoiceDeal(inv.no, inv.deal); // Triggers parent reload
       }
@@ -1251,12 +1365,27 @@ export const OrderView: React.FC<OrderViewProps> = ({
               {tr('সেভ + চালান', 'Save + Challan')}
             </button>
             <button
+              type="button"
               onClick={() => handleSave('none', true)}
-              className="px-3.5 py-2 bg-amber-700 hover:bg-amber-600 text-white rounded font-bold cursor-pointer transition shadow-xs flex items-center gap-1.5"
-              title={tr('বিলটি সেভ করে স্টক আউট ও চালান ডেলিভারি পেন্ডিং কিউতে রাখুন', 'Save invoice and send to delivery pending queue')}
+              disabled={isLeftSendToChallanLocked}
+              className={`px-3.5 py-2 rounded font-bold transition shadow-xs flex items-center gap-1.5 ${
+                isLeftSendToChallanLocked
+                  ? 'bg-slate-300 text-slate-600 cursor-not-allowed'
+                  : 'bg-amber-700 hover:bg-amber-600 text-white cursor-pointer'
+              }`}
+              title={
+                isLeftSendToChallanLocked
+                  ? tr(
+                      'এই ইনভয়েসটি ইতিমধ্যে চালানে পাঠানো হয়েছে — প্রোডাক্ট আপডেট করলে পুনরায় সেন্ড করা যাবে',
+                      'Already sent to challan — update products to send again'
+                    )
+                  : tr('বিলটি সেভ করে স্টক আউট ও চালান ডেলিভারি পেন্ডিং কিউতে রাখুন', 'Save invoice and send to delivery pending queue')
+              }
             >
-              <Send className="w-3.5 h-3.5" />
-              {tr('সেভ + চালানে পাঠান', 'Save + Delivery')}
+              {isLeftSendToChallanLocked ? <Lock className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
+              {isLeftSendToChallanLocked
+                ? tr('চালানে পাঠানো হয়েছে', 'Already Sent')
+                : tr('সেভ + চালানে পাঠান', 'Save + Delivery')}
             </button>
             {invoices.some((i) => i.no === invoiceNo) && (
               <button
@@ -1813,15 +1942,29 @@ export const OrderView: React.FC<OrderViewProps> = ({
               {tr('ডিল পরিবর্তন', 'Change Deal')}
             </button>
             <button
+              type="button"
               onClick={() => {
                 if (selectedRightInvoice) handleSendInvoiceToDelivery(selectedRightInvoice);
               }}
-              disabled={!selectedRightInvoice}
-              className="py-1.5 bg-blue-700 hover:bg-blue-600 disabled:opacity-40 text-white rounded font-bold transition cursor-pointer flex items-center justify-center gap-1"
-              title={tr('চালান পেন্ডিং ডেলিভারি কিউতে পাঠান', 'Send invoice to pending delivery queue')}
+              disabled={!selectedRightInvoice || isRightSendToChallanLocked}
+              className={`py-1.5 rounded font-bold transition flex items-center justify-center gap-1 ${
+                !selectedRightInvoice || isRightSendToChallanLocked
+                  ? 'bg-slate-300 text-slate-600 opacity-70 cursor-not-allowed'
+                  : 'bg-blue-700 hover:bg-blue-600 text-white cursor-pointer'
+              }`}
+              title={
+                isRightSendToChallanLocked
+                  ? tr(
+                      'এই ইনভয়েস ইতিমধ্যে চালানে পাঠানো হয়েছে — লোড করে প্রোডাক্ট আপডেট ছাড়া পুনরায় সেন্ড হবে না',
+                      'Already sent to challan — load and update invoice products before sending again'
+                    )
+                  : tr('চালান পেন্ডিং ডেলিভারি কিউতে পাঠান', 'Send invoice to pending delivery queue')
+              }
             >
-              <Send className="w-3 h-3" />
-              {tr('চালানে পাঠান', 'To Delivery')}
+              {isRightSendToChallanLocked ? <Lock className="w-3 h-3" /> : <Send className="w-3 h-3" />}
+              {isRightSendToChallanLocked
+                ? tr('চালানে পাঠানো হয়েছে', 'Sent to Challan')
+                : tr('চালানে পাঠান', 'To Delivery')}
             </button>
           </div>
 

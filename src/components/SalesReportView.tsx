@@ -1247,7 +1247,9 @@ export const SalesReportView: React.FC<SalesReportViewProps> = ({
             const ts = parseLocalDateTime(dStr).getTime();
             const challanLabel =
               ch.outType === 'manual' || ch.invoiceNo === 0
-                ? `${tr('ম্যানুয়াল আউট', 'Manual Out')}: ${ch.manualRefNo || ch.challanNo}`
+                ? `${tr('ম্যানুয়াল আউট', 'Manual Out')}: ${ch.manualRefNo || ch.challanNo}${
+                    ch.referenceNo ? ` (${tr('রেফ', 'Ref')}: ${ch.referenceNo})` : ''
+                  }`
                 : `${tr('চালান', 'Challan')}: ${ch.challanNo}${ch.invoiceNo > 0 ? ` | ${tr('ইনভয়েস', 'Inv')} #${ch.invoiceNo}` : ''}`;
 
             rawEvents.push({

@@ -86,7 +86,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'no', 'date', 'custId', 'custName', 'address', 'phone', 'deal',
           'comment', 'labor', 'discount', 'prevDue', 'cash', 'bank', 'bkash',
-          'deliveryStatus', 'preparedBy', 'items'
+          'deliveryStatus', 'sentToChallan', 'challanSentItemsKey', 'preparedBy', 'items'
         ]) &&
         data.no is number &&
         data.custId is number &&
@@ -103,6 +103,8 @@ service cloud.firestore {
         (!('bank' in data) || data.bank == null || data.bank is number) &&
         (!('bkash' in data) || data.bkash == null || data.bkash is number) &&
         (!('deliveryStatus' in data) || data.deliveryStatus == null || data.deliveryStatus in ['pending', 'partial', 'delivered']) &&
+        (!('sentToChallan' in data) || data.sentToChallan == null || data.sentToChallan is bool) &&
+        (!('challanSentItemsKey' in data) || data.challanSentItemsKey == null || isStr(data.challanSentItemsKey, 30000)) &&
         (!('preparedBy' in data) || data.preparedBy == null || isStr(data.preparedBy, 150)) &&
         (!('items' in data) || (data.items is list && data.items.size() <= 500));
     }
@@ -173,7 +175,7 @@ service cloud.firestore {
     function isValidDeliveryChallan(data) {
       return data.keys().hasAll(['id', 'challanNo', 'invoiceNo']) &&
         data.keys().hasOnly([
-          'id', 'challanNo', 'outType', 'manualRefNo', 'invoiceNo',
+          'id', 'challanNo', 'outType', 'manualRefNo', 'referenceNo', 'invoiceNo',
           'custId', 'custName', 'address', 'phone', 'deal', 'date',
           'vehicleNo', 'driverName', 'driverPhone', 'note', 'dispatchedBy', 'items'
         ]) &&
@@ -182,6 +184,7 @@ service cloud.firestore {
         data.invoiceNo is number &&
         (!('outType' in data) || data.outType == null || data.outType in ['challan', 'manual']) &&
         (!('manualRefNo' in data) || data.manualRefNo == null || isStr(data.manualRefNo, 150)) &&
+        (!('referenceNo' in data) || data.referenceNo == null || isStr(data.referenceNo, 150)) &&
         (!('custId' in data) || data.custId == null || data.custId is number) &&
         (!('custName' in data) || data.custName == null || isStr(data.custName, 200)) &&
         (!('address' in data) || data.address == null || isStr(data.address, 500)) &&

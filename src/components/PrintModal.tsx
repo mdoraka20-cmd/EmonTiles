@@ -627,12 +627,20 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                         Invoice Ref: <span className="font-mono font-bold">#{deliveryChallan.invoiceNo}</span>
                       </p>
                     ) : (
-                      <p className="text-amber-800 font-semibold text-[11px]">
-                        {tr(
-                          `রেফারেন্স: চালানবিহীন ম্যানুয়াল স্টক আউট (${deliveryChallan.challanNo})`,
-                          `Reference: Non-Invoice Manual Stock Out (${deliveryChallan.challanNo})`
+                      <>
+                        {deliveryChallan.referenceNo && (
+                          <p className="font-semibold text-slate-800">
+                            {tr('রেফারেন্স নাম্বার: ', 'Reference No: ')}
+                            <span className="font-mono font-bold text-amber-900">{deliveryChallan.referenceNo}</span>
+                          </p>
                         )}
-                      </p>
+                        <p className="text-amber-800 font-semibold text-[11px]">
+                          {tr(
+                            `ধরন: চালানবিহীন ম্যানুয়াল স্টক আউট (${deliveryChallan.challanNo})`,
+                            `Type: Non-Invoice Manual Stock Out (${deliveryChallan.challanNo})`
+                          )}
+                        </p>
+                      </>
                     )}
                     <p className="text-slate-600 font-medium">
                       {isManualOut ? tr('স্টক আউট তারিখ: ', 'Stock Out Date: ') : tr('ডেলিভারি তারিখ: ', 'Delivery Date: ')}

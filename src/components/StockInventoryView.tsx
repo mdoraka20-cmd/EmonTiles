@@ -71,7 +71,13 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
 }) => {
   const { tr } = useLanguage();
   const [subTab, setSubTab] = useState<
-    'overview' | 'stock_in' | 'stock_out' | 'pending_challan' | 'challan_history' | 'product_history'
+    | 'overview'
+    | 'stock_in'
+    | 'stock_out'
+    | 'pending_challan'
+    | 'delivered_challans'
+    | 'challan_history'
+    | 'product_history'
   >('pending_challan');
 
   // Search queries
@@ -116,6 +122,7 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
 
   // ================= Manual Stock Out State =================
   const [manualRefInput, setManualRefInput] = useState(() => `M-${StorageService.nextDeliveryChallanId()}`);
+  const [manualReferenceNo, setManualReferenceNo] = useState('');
   const [manualOutDate, setManualOutDate] = useState(getTodayLocalDateStr());
   const [manualOutRecipient, setManualOutRecipient] = useState('');
   const [manualOutNote, setManualOutNote] = useState('');
@@ -125,6 +132,18 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
   const [outPiece, setOutPiece] = useState('');
   const [outSft, setOutSft] = useState('');
   const [manualOutError, setManualOutError] = useState('');
+
+  // ================= Full Product Picker Modal (Stock In / Manual Stock Out) =================
+  const [stockPickerTarget, setStockPickerTarget] = useState<'stock_in' | 'stock_out' | null>(null);
+  const [stockPickerSearch, setStockPickerSearch] = useState('');
+  const [stockPickerCategory, setStockPickerCategory] = useState('all');
+  const [stockPickerVendor, setStockPickerVendor] = useState('all');
+  const [stockPickerInStockOnly, setStockPickerInStockOnly] = useState(false);
+
+  // ================= Delivered Challans Filter State =================
+  const [deliveredSearch, setDeliveredSearch] = useState('');
+  const [deliveredDateFrom, setDeliveredDateFrom] = useState('');
+  const [deliveredDateTo, setDeliveredDateTo] = useState('');
 
   // ================= Stock Product History Filter State =================
   const [historyProdId, setHistoryProdId] = useState('');
@@ -459,6 +478,7 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
       challanNo: challanCode,
       outType: 'manual',
       manualRefNo: trimmedRef,
+      referenceNo: manualReferenceNo.trim(),
       invoiceNo: 0,
       custId: 0,
       custName: manualOutRecipient.trim() || tr('ম্যানুয়াল স্টক আউট', 'Manual Stock Out'),
@@ -478,6 +498,7 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
 
     // Reset manual form
     setManualRefInput(`M-${StorageService.nextDeliveryChallanId()}`);
+    setManualReferenceNo('');
     setManualOutRecipient('');
     setManualOutNote('');
     setManualOutItems([]);
@@ -802,7 +823,10 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
           kind: isManual ? 'manual_out' : 'challan_out',
           sourceLabel: isManual ? tr('ম্যানুয়াল আউট (-)', 'Manual Out (-)') : tr('চালান আউট (-)', 'Challan Out (-)'),
           refDisplay: isManual
-            ? tr(`ম্যানুয়াল নং: ${ch.manualRefNo || ch.challanNo}`, `Manual No: ${ch.manualRefNo || ch.challanNo}`)
+            ? tr(
+                `ম্যানুয়াল নং: ${ch.manualRefNo || ch.challanNo}${ch.referenceNo ? ` | রেফারেন্স: ${ch.referenceNo}` : ''}`,
+                `Manual No: ${ch.manualRefNo || ch.challanNo}${ch.referenceNo ? ` | Ref: ${ch.referenceNo}` : ''}`
+              )
             : tr(`চালান: ${ch.challanNo} (ইনভয়েস #${ch.invoiceNo})`, `Challan: ${ch.challanNo} (Invoice #${ch.invoiceNo})`),
           productId: it.productId,
           productName: it.name || prod?.name || `#${it.productId}`,
@@ -843,8 +867,10 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
     });
   }, [productStockMovements, historyProdId, historyTypeFilter, historyDateFrom, historyDateTo, historySearch]);
 
-  // Pending challans: all invoices with delivery status
+  // Pending / Partial challans ONLY (excludes fully delivered invoices)
   const pendingInvoices = invoices.filter((inv) => {
+    const statusObj = StorageService.getInvoiceDeliveryStatus(inv.no);
+    if (statusObj.isFullyDelivered) return false;
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
       !q ||
@@ -854,6 +880,102 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
       inv.deal.toLowerCase().includes(q);
     return matchesSearch;
   });
+
+  // Fully Delivered Challans list (with linked dispatch trip details)
+  const deliveredChallanRows = React.useMemo(() => {
+    return invoices
+      .map((inv) => {
+        const statusObj = StorageService.getInvoiceDeliveryStatus(inv.no);
+        if (!statusObj.isFullyDelivered) return null;
+        const trips = deliveryChallansHistory.filter((ch) => ch.invoiceNo === inv.no);
+        const latestTrip = [...trips].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+        const completedDate = (latestTrip?.date || inv.date || '').slice(0, 10);
+        const deliveredTotalSft = statusObj.itemStatuses.reduce(
+          (s, it) => s + (it.isTile ? it.deliveredSft || 0 : 0),
+          0
+        );
+        return {
+          inv,
+          statusObj,
+          trips,
+          latestTrip,
+          completedDate,
+          deliveredTotalSft,
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null);
+  }, [invoices, deliveryChallansHistory]);
+
+  const filteredDeliveredRows = React.useMemo(() => {
+    const q = deliveredSearch.toLowerCase().trim();
+    return deliveredChallanRows.filter(({ inv, trips, completedDate }) => {
+      if (deliveredDateFrom && completedDate < deliveredDateFrom) return false;
+      if (deliveredDateTo && completedDate > deliveredDateTo) return false;
+      if (!q) return true;
+      const tripMatch = trips.some(
+        (t) =>
+          t.challanNo.toLowerCase().includes(q) ||
+          (t.driverName || '').toLowerCase().includes(q) ||
+          (t.vehicleNo || '').toLowerCase().includes(q)
+      );
+      return (
+        String(inv.no).includes(q) ||
+        inv.custName.toLowerCase().includes(q) ||
+        (inv.phone || '').includes(q) ||
+        (inv.deal || '').toLowerCase().includes(q) ||
+        tripMatch
+      );
+    });
+  }, [deliveredChallanRows, deliveredSearch, deliveredDateFrom, deliveredDateTo]);
+
+  // Stock Picker filtered products (shows ALL updated products + category/vendor/in-stock filters)
+  const stockPickerCategories = React.useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      if (p.category && p.category.trim()) set.add(p.category.trim());
+    });
+    return Array.from(set).sort();
+  }, [products]);
+
+  const stockPickerVendors = React.useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      if (p.vendor && p.vendor.trim()) set.add(p.vendor.trim());
+    });
+    return Array.from(set).sort();
+  }, [products]);
+
+  const filteredStockPickerProducts = React.useMemo(() => {
+    const q = stockPickerSearch.trim().toLowerCase();
+    const qNorm = q.replace(/[\s\-_*]+/g, '');
+    return products
+      .filter((p) => {
+        if (stockPickerCategory !== 'all' && (p.category || '').trim() !== stockPickerCategory) return false;
+        if (stockPickerVendor !== 'all' && (p.vendor || '').trim() !== stockPickerVendor) return false;
+        if (stockPickerInStockOnly) {
+          const av = StorageService.getAvailableProductStock(p);
+          if (!av.hasStock) return false;
+        }
+        if (!q) return true;
+        const code = (p.code || '').toLowerCase();
+        const name = (p.name || '').toLowerCase();
+        const cat = (p.category || '').toLowerCase();
+        const vendor = (p.vendor || '').toLowerCase();
+        const sizeStr = p.w && p.h ? `${p.w}x${p.h}` : '';
+        return (
+          code.includes(q) ||
+          name.includes(q) ||
+          cat.includes(q) ||
+          vendor.includes(q) ||
+          String(p.id).includes(q) ||
+          (qNorm &&
+            (code.replace(/[\s\-_*]+/g, '').includes(qNorm) ||
+              name.replace(/[\s\-_*]+/g, '').includes(qNorm) ||
+              sizeStr.includes(qNorm)))
+        );
+      })
+      .sort((a, b) => b.id - a.id);
+  }, [products, stockPickerSearch, stockPickerCategory, stockPickerVendor, stockPickerInStockOnly]);
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-4 text-xs">
@@ -899,7 +1021,18 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            {tr('পেন্ডিং চালান', 'Pending Challan')} ({invoices.filter((i) => StorageService.getInvoiceDeliveryStatus(i.no).status !== 'delivered').length})
+            {tr('পেন্ডিং চালান', 'Pending Challan')} ({invoices.filter((i) => !StorageService.getInvoiceDeliveryStatus(i.no).isFullyDelivered).length})
+          </button>
+          <button
+            onClick={() => setSubTab('delivered_challans')}
+            className={`px-3 py-1.5 rounded font-bold cursor-pointer transition flex items-center gap-1.5 ${
+              subTab === 'delivered_challans'
+                ? 'bg-teal-800 text-white shadow-xs'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {tr('ডেলিভারি সম্পন্ন চালান', 'Delivered Challans')} ({deliveredChallanRows.length})
           </button>
           <button
             onClick={() => setSubTab('stock_in')}
@@ -1149,7 +1282,270 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
                 {pendingInvoices.length === 0 && (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-slate-400">
-                      {tr('কোনো পেন্ডিং চালান পাওয়া যায়নি', 'No pending challans found')}
+                      {tr(
+                        'কোনো পেন্ডিং চালান পাওয়া যায়নি (ডেলিভারি সম্পন্ন চালানগুলো "ডেলিভারি সম্পন্ন চালান" ট্যাবে দেখুন)',
+                        'No pending challans found (view completed ones under "Delivered Challans")'
+                      )}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ================= SUB-TAB 1.5: DELIVERED / COMPLETED CHALLANS LIST ================= */}
+      {subTab === 'delivered_challans' && (
+        <div className="bg-white border border-teal-300 rounded-lg shadow-2xs overflow-hidden space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-teal-200">
+            <div>
+              <h3 className="font-bold text-sm text-teal-950 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-teal-700" />
+                {tr(
+                  'ডেলিভারি সম্পন্ন চালান তালিকা (Completed / Delivered Challans)',
+                  'Completed / Delivered Challans List'
+                )}
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {tr(
+                  'যে সকল চালান ও ইনভয়েসের সম্পূর্ণ মালামাল ডেলিভারি হয়ে গেছে তাদের পূর্ণাঙ্গ তালিকা।',
+                  'Complete list of invoices and challans whose full delivery has been completed.'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenPrintModal({
+                  isOpen: true,
+                  type: 'report',
+                  reportData: {
+                    title: tr('ডেলিভারি সম্পন্ন চালানের তালিকা (Delivered Challans)', 'Completed / Delivered Challans Report'),
+                    period:
+                      deliveredDateFrom || deliveredDateTo
+                        ? tr(
+                            `তারিখ: ${deliveredDateFrom || 'শুরু'} থেকে ${deliveredDateTo || 'আজ'}`,
+                            `Date: ${deliveredDateFrom || 'Start'} to ${deliveredDateTo || 'Today'}`
+                          )
+                        : tr('সকল তারিখের সম্পন্ন চালান', 'All Dates Completed Challans'),
+                    blocks: [
+                      {
+                        caption: tr(
+                          `মোট ডেলিভারি সম্পন্ন চালান: ${filteredDeliveredRows.length} টি`,
+                          `Total Delivered Challans: ${filteredDeliveredRows.length}`
+                        ),
+                        heads: [
+                          'SL',
+                          tr('ইনভয়েস #', 'Invoice #'),
+                          tr('ডেলিভারি তারিখ', 'Delivered Date'),
+                          tr('চালান নম্বর', 'Challan No(s)'),
+                          tr('গ্রাহকের নাম ও মোবাইল', 'Customer & Mobile'),
+                          tr('ডিল', 'Deal'),
+                          tr('ডেলিভারি পরিমাণ (Box / Pcs)', 'Delivered (Box / Pcs)'),
+                          'SFT',
+                        ],
+                        rows: filteredDeliveredRows.map(({ inv, statusObj, trips, completedDate, deliveredTotalSft }, idx) => [
+                          idx + 1,
+                          `#${inv.no}`,
+                          completedDate || '—',
+                          trips.map((t) => t.challanNo).join(', ') || `CH-${inv.no}`,
+                          `${inv.custName}${inv.phone ? ` (${inv.phone})` : ''}`,
+                          inv.deal || '—',
+                          `${statusObj.deliveredTotalBox}B / ${statusObj.deliveredTotalPiece}P`,
+                          `${deliveredTotalSft.toFixed(2)}`,
+                        ]),
+                      },
+                    ],
+                  },
+                });
+              }}
+              className="px-3 py-1.5 bg-teal-700 hover:bg-teal-600 text-white rounded font-bold cursor-pointer transition flex items-center gap-1.5 text-xs shadow-xs"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              {tr('সম্পন্ন চালান তালিকা প্রিন্ট', 'Print Completed List')}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 bg-teal-50/50 p-3 rounded-lg border border-teal-200 items-end">
+            <div className="lg:col-span-5">
+              <label className="block text-slate-700 font-semibold mb-1">
+                {tr('ইনভয়েস / চালান / গ্রাহক খুঁজুন:', 'Search Invoice / Challan / Customer:')}
+              </label>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                <input
+                  type="text"
+                  value={deliveredSearch}
+                  onChange={(e) => setDeliveredSearch(e.target.value)}
+                  placeholder={tr('ইনভয়েস নং, CH-..., গ্রাহক, মোবাইল বা ডিল...', 'Invoice #, CH-..., customer, mobile or deal...')}
+                  className="w-full bg-white border border-slate-300 rounded pl-8 pr-2 py-1.5 text-slate-800"
+                />
+              </div>
+            </div>
+            <div className="lg:col-span-3">
+              <label className="block text-slate-700 font-semibold mb-1">{tr('From তারিখ:', 'From Date:')}</label>
+              <input
+                type="date"
+                value={deliveredDateFrom}
+                onChange={(e) => setDeliveredDateFrom(e.target.value)}
+                className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono text-slate-800"
+              />
+            </div>
+            <div className="lg:col-span-3">
+              <label className="block text-slate-700 font-semibold mb-1">{tr('To তারিখ:', 'To Date:')}</label>
+              <input
+                type="date"
+                value={deliveredDateTo}
+                onChange={(e) => setDeliveredDateTo(e.target.value)}
+                className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono text-slate-800"
+              />
+            </div>
+            <div className="lg:col-span-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeliveredSearch('');
+                  setDeliveredDateFrom('');
+                  setDeliveredDateTo('');
+                }}
+                className="w-full py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 font-semibold cursor-pointer"
+              >
+                {tr('রিসেট', 'Reset')}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <div className="bg-teal-50 border border-teal-200 rounded p-2.5 flex items-center justify-between">
+              <span className="font-semibold text-teal-900">{tr('মোট সম্পন্ন চালান:', 'Completed Invoices:')}</span>
+              <span className="font-mono font-bold text-teal-950 text-sm">{filteredDeliveredRows.length} টি</span>
+            </div>
+            <div className="bg-emerald-50 border border-emerald-200 rounded p-2.5 flex items-center justify-between">
+              <span className="font-semibold text-emerald-900">{tr('মোট ডেলিভারি পরিমাণ:', 'Total Delivered Qty:')}</span>
+              <span className="font-mono font-bold text-emerald-950">
+                {filteredDeliveredRows.reduce((s, r) => s + r.statusObj.deliveredTotalBox, 0)} Box /{' '}
+                {filteredDeliveredRows.reduce((s, r) => s + r.statusObj.deliveredTotalPiece, 0)} Pcs
+              </span>
+            </div>
+            <div className="bg-cyan-50 border border-cyan-200 rounded p-2.5 flex items-center justify-between">
+              <span className="font-semibold text-cyan-900">{tr('মোট ডেলিভারি SFT:', 'Total Delivered SFT:')}</span>
+              <span className="font-mono font-bold text-cyan-950">
+                {filteredDeliveredRows.reduce((s, r) => s + r.deliveredTotalSft, 0).toFixed(2)} SFT
+              </span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto max-h-[520px]">
+            <table className="w-full min-w-[820px] text-xs text-left border-collapse">
+              <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-300 sticky top-0">
+                <tr>
+                  <th className="p-2 text-center w-10">SL</th>
+                  <th className="p-2 text-center w-20">{tr('ইনভয়েস', 'Invoice')}</th>
+                  <th className="p-2 w-28">{tr('সম্পন্ন তারিখ', 'Delivered Date')}</th>
+                  <th className="p-2">{tr('ডেলিভারি চালান নং (Trips)', 'Delivery Challan No(s)')}</th>
+                  <th className="p-2">{tr('গ্রাহকের নাম ও মোবাইল', 'Customer & Mobile')}</th>
+                  <th className="p-2">{tr('ডিল', 'Cust. Deal')}</th>
+                  <th className="p-2 text-right w-36">{tr('মোট ডেলিভারি', 'Delivered Qty')}</th>
+                  <th className="p-2 text-center w-44">{tr('প্রিন্ট', 'Print')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredDeliveredRows.map(({ inv, statusObj, trips, completedDate, deliveredTotalSft }, idx) => (
+                  <tr key={inv.no} className="hover:bg-teal-50/40 transition">
+                    <td className="p-2 text-center font-mono text-slate-500">{idx + 1}</td>
+                    <td className="p-2 text-center font-mono">
+                      <div className="font-bold text-slate-900">#{inv.no}</div>
+                      <div className="text-[10px] text-slate-500">{inv.date?.slice(0, 10)}</div>
+                    </td>
+                    <td className="p-2 font-mono font-semibold text-teal-900">{completedDate || '—'}</td>
+                    <td className="p-2">
+                      <div className="flex flex-wrap gap-1">
+                        {trips.length > 0 ? (
+                          trips.map((trip) => (
+                            <button
+                              key={trip.id}
+                              type="button"
+                              onClick={() =>
+                                onOpenPrintModal({
+                                  isOpen: true,
+                                  type: 'delivery_challan',
+                                  deliveryChallan: trip,
+                                })
+                              }
+                              title={tr(`${trip.challanNo} স্লিপ প্রিন্ট করুন`, `Print ${trip.challanNo} slip`)}
+                              className="px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 font-mono font-bold text-[10px] cursor-pointer"
+                            >
+                              {trip.challanNo}
+                            </button>
+                          ))
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                            <CheckCircle2 className="w-3 h-3" /> {tr('সম্পন্ন', 'Delivered')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        {tr(`${statusObj.dispatchesCount} ট্রিপে সম্পূর্ণ`, `Completed in ${statusObj.dispatchesCount} trip(s)`)}
+                      </div>
+                    </td>
+                    <td className="p-2">
+                      <div className="font-bold text-slate-900">{inv.custName}</div>
+                      <div className="text-[11px] text-slate-500 font-mono">{inv.phone || inv.address || '—'}</div>
+                    </td>
+                    <td className="p-2">
+                      {inv.deal ? (
+                        <span className="font-semibold text-slate-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                          {inv.deal}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="p-2 text-right font-mono">
+                      <div className="font-bold text-emerald-800">
+                        {statusObj.deliveredTotalBox}B / {statusObj.deliveredTotalPiece}P
+                      </div>
+                      <div className="text-[10px] text-slate-600">{deliveredTotalSft.toFixed(2)} SFT</div>
+                    </td>
+                    <td className="p-2 text-center">
+                      <div className="flex items-center justify-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenPrintModal({
+                              isOpen: true,
+                              type: 'challan',
+                              invoice: inv,
+                            })
+                          }
+                          className="px-2 py-1 bg-teal-700 hover:bg-teal-600 text-white rounded font-bold cursor-pointer inline-flex items-center gap-1 text-[10px]"
+                        >
+                          <Printer className="w-3 h-3" />
+                          {tr('চালান', 'Challan')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenPrintModal({
+                              isOpen: true,
+                              type: 'invoice',
+                              invoice: inv,
+                            })
+                          }
+                          className="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold cursor-pointer inline-flex items-center gap-1 text-[10px]"
+                        >
+                          <FileText className="w-3 h-3" />
+                          {tr('ইনভয়েস', 'Invoice')}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {filteredDeliveredRows.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="p-8 text-center text-slate-400">
+                      {tr('ডেলিভারি সম্পন্ন হওয়া কোনো চালান পাওয়া যায়নি', 'No completed delivery challans found')}
                     </td>
                   </tr>
                 )}
@@ -1281,14 +1677,28 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
                 <div className="col-span-12 sm:col-span-4">
                   <label className="block text-slate-600 mb-0.5 flex items-center justify-between">
                     <span>{tr('পণ্য নির্বাচন (Product) :', 'Select Product :')}</span>
-                    <span className="text-[10px] text-slate-500 font-normal">{tr('কিবোর্ডে টাইপ করে সাজেশান পান', 'Type to search suggestions')}</span>
+                    <span className="text-[10px] text-cyan-800 font-bold">
+                      {tr(`মোট ${products.length} টি`, `${products.length} items`)}
+                    </span>
                   </label>
-                  <ProductSearchSelect
-                    products={products}
-                    selectedProductId={inProdId}
-                    onSelectProduct={(p) => handleSelectStockInProduct(p ? String(p.id) : '')}
-                    placeholder={tr('কিবোর্ডে পণ্য কোড/নাম লিখুন...', 'Type product code or name...')}
-                  />
+                  <div className="flex items-center gap-1">
+                    <div className="flex-1 min-w-0">
+                      <ProductSearchSelect
+                        products={products}
+                        selectedProductId={inProdId}
+                        onSelectProduct={(p) => handleSelectStockInProduct(p ? String(p.id) : '')}
+                        placeholder={tr('কিবোর্ডে পণ্য কোড/নাম লিখুন...', 'Type product code or name...')}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStockPickerTarget('stock_in')}
+                      title={tr(`সকল ${products.length} টি পণ্যের পূর্ণ তালিকা থেকে বাছুন`, `Pick from all ${products.length} products`)}
+                      className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-white rounded font-bold cursor-pointer transition shrink-0 text-xs"
+                    >
+                      ...
+                    </button>
+                  </div>
                 </div>
 
                 <div className="col-span-3 sm:col-span-1">
@@ -1477,7 +1887,7 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-amber-50/40 p-3 rounded-lg border border-amber-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-amber-50/40 p-3 rounded-lg border border-amber-200">
               <div>
                 <label className="block text-slate-700 font-bold mb-1">{tr('ম্যানুয়াল নম্বর / স্লিপ নং : *', 'Manual No / Slip No : *')}</label>
                 <input
@@ -1486,6 +1896,17 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
                   onChange={(e) => setManualRefInput(e.target.value)}
                   placeholder={tr('যেমন: M-101 বা 505', 'e.g. M-101 or 505')}
                   className="w-full bg-white border border-amber-400 rounded px-2.5 py-1.5 font-mono font-bold text-slate-900 focus:outline-hidden"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-bold mb-1">{tr('রেফারেন্স নাম্বার (Reference No) :', 'Reference Number :')}</label>
+                <input
+                  type="text"
+                  value={manualReferenceNo}
+                  onChange={(e) => setManualReferenceNo(e.target.value)}
+                  placeholder={tr('রেফারেন্স থাকলে লিখুন (ঐচ্ছিক)', 'Enter reference no if any (optional)')}
+                  className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 font-mono text-slate-900"
                 />
               </div>
 
@@ -1544,14 +1965,31 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
 
               <div className="grid grid-cols-12 gap-2 items-end">
                 <div className="col-span-12 sm:col-span-5">
-                  <label className="block text-slate-600 mb-0.5">{tr('পণ্য (Product) :', 'Product :')}</label>
-                  <ProductSearchSelect
-                    products={products}
-                    selectedProductId={outProdId}
-                    onSelectProduct={(p) => handleSelectManualOutProduct(p ? String(p.id) : '')}
-                    addedProductIds={manualOutItems.map((it) => it.productId)}
-                    placeholder={tr('পণ্য কোড বা নাম লিখুন...', 'Type product code or name...')}
-                  />
+                  <label className="block text-slate-600 mb-0.5 flex items-center justify-between">
+                    <span>{tr('পণ্য (Product) :', 'Product :')}</span>
+                    <span className="text-[10px] text-amber-800 font-bold">
+                      {tr(`আপডেট তালিকা: ${products.length} টি পণ্য`, `Updated List: ${products.length} items`)}
+                    </span>
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <div className="flex-1 min-w-0">
+                      <ProductSearchSelect
+                        products={products}
+                        selectedProductId={outProdId}
+                        onSelectProduct={(p) => handleSelectManualOutProduct(p ? String(p.id) : '')}
+                        addedProductIds={manualOutItems.map((it) => it.productId)}
+                        placeholder={tr('পণ্য কোড বা নাম লিখুন...', 'Type product code or name...')}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStockPickerTarget('stock_out')}
+                      title={tr(`সকল ${products.length} টি পণ্যের পূর্ণ তালিকা থেকে বাছুন`, `Pick from all ${products.length} products`)}
+                      className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-white rounded font-bold cursor-pointer transition shrink-0 text-xs"
+                    >
+                      ...
+                    </button>
+                  </div>
                 </div>
 
                 <div className="col-span-4 sm:col-span-2">
@@ -1802,7 +2240,12 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
                   return (
                     <tr key={ch.id} className="hover:bg-slate-50 transition">
                       <td className="p-2 text-center font-mono font-bold text-emerald-900">
-                        {isManual ? ch.manualRefNo || ch.challanNo : ch.challanNo}
+                        <div>{isManual ? ch.manualRefNo || ch.challanNo : ch.challanNo}</div>
+                        {isManual && ch.referenceNo && (
+                          <div className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded px-1 mt-0.5 inline-block">
+                            {tr('রেফ:', 'Ref:')} {ch.referenceNo}
+                          </div>
+                        )}
                       </td>
                       <td className="p-2 text-center font-mono font-bold text-slate-700">
                         {isManual ? (
@@ -2429,6 +2872,173 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
                   {tr('হ্যাঁ, ডিলিট করুন', 'Yes, Delete')}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= FULL PRODUCT PICKER MODAL FOR STOCK IN / STOCK OUT ================= */}
+      {stockPickerTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col border border-slate-300 overflow-hidden text-xs">
+            <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Package className="w-4 h-4 text-amber-400" />
+                <div>
+                  <h3 className="font-bold text-sm text-slate-100">
+                    {stockPickerTarget === 'stock_out'
+                      ? tr(
+                          `ম্যানুয়াল স্টক আউট — আপডেটকৃত পূর্ণ পণ্য তালিকা (${products.length} টি)`,
+                          `Manual Stock Out — Updated Product List (${products.length} items)`
+                        )
+                      : tr(
+                          `স্টক ইন — আপডেটকৃত পূর্ণ পণ্য তালিকা (${products.length} টি)`,
+                          `Stock In — Updated Product List (${products.length} items)`
+                        )}
+                  </h3>
+                  <p className="text-[10px] text-slate-400">
+                    {tr(
+                      'কোড, নাম, ক্যাটাগরি বা ভেন্ডর দিয়ে ফিল্টার করে পণ্যে ক্লিক করুন',
+                      'Filter by code, name, category or vendor and click a product to select'
+                    )}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStockPickerTarget(null)}
+                className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={stockPickerSearch}
+                  onChange={(e) => setStockPickerSearch(e.target.value)}
+                  placeholder={tr('কোড, নাম, সাইজ বা আইডি লিখুন...', 'Type code, name, size or ID...')}
+                  className="w-full bg-white border border-slate-300 rounded pl-8 pr-2 py-1.5 text-slate-900"
+                />
+              </div>
+              <select
+                value={stockPickerCategory}
+                onChange={(e) => setStockPickerCategory(e.target.value)}
+                className="bg-white border border-slate-300 rounded px-2 py-1.5 text-slate-800 font-semibold max-w-[160px]"
+              >
+                <option value="all">{tr(`সব ক্যাটাগরি (${products.length})`, `All Categories (${products.length})`)}</option>
+                {stockPickerCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={stockPickerVendor}
+                onChange={(e) => setStockPickerVendor(e.target.value)}
+                className="bg-white border border-slate-300 rounded px-2 py-1.5 text-slate-800 font-semibold max-w-[150px]"
+              >
+                <option value="all">{tr('সব ভেন্ডর/কোম্পানি', 'All Vendors')}</option>
+                {stockPickerVendors.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <label className="inline-flex items-center gap-1 bg-white border border-slate-300 rounded px-2 py-1.5 font-bold text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={stockPickerInStockOnly}
+                  onChange={(e) => setStockPickerInStockOnly(e.target.checked)}
+                  className="accent-emerald-700"
+                />
+                {tr('শুধু স্টক আছে', 'In Stock Only')}
+              </label>
+              <span className="font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded">
+                {tr(`পাওয়া গেছে: ${filteredStockPickerProducts.length} টি`, `Found: ${filteredStockPickerProducts.length}`)}
+              </span>
+            </div>
+
+            <div className="flex-1 overflow-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-slate-200 text-slate-800 font-bold border-b border-slate-300 sticky top-0">
+                  <tr>
+                    <th className="p-2 text-center w-20">{tr('আইডি', 'PID')}</th>
+                    <th className="p-2">{tr('কোড', 'Code')}</th>
+                    <th className="p-2">{tr('পণ্যের নাম', 'Product Name')}</th>
+                    <th className="p-2">{tr('ক্যাটাগরি / ভেন্ডর', 'Category / Vendor')}</th>
+                    <th className="p-2 text-center">{tr('সাইজ', 'Size')}</th>
+                    <th className="p-2 text-right">{tr('বর্তমান স্টক', 'Current Stock')}</th>
+                    <th className="p-2 text-center w-20">{tr('বাছুন', 'Pick')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredStockPickerProducts.map((p) => {
+                    const av = StorageService.getAvailableProductStock(p);
+                    const isAlreadyAdded =
+                      stockPickerTarget === 'stock_out' && manualOutItems.some((it) => it.productId === p.id);
+                    return (
+                      <tr
+                        key={p.id}
+                        onClick={() => {
+                          if (stockPickerTarget === 'stock_out') {
+                            handleSelectManualOutProduct(String(p.id));
+                          } else {
+                            handleSelectStockInProduct(String(p.id));
+                          }
+                          setStockPickerTarget(null);
+                        }}
+                        className={`cursor-pointer transition ${
+                          isAlreadyAdded ? 'bg-amber-50/70 text-slate-500' : 'hover:bg-emerald-50'
+                        }`}
+                      >
+                        <td className="p-2 text-center font-mono text-[11px] text-slate-600">{p.id}</td>
+                        <td className="p-2 font-mono font-bold text-emerald-900">{p.code}</td>
+                        <td className="p-2 font-semibold text-slate-900">
+                          {p.name}
+                          {isAlreadyAdded && (
+                            <span className="ml-1.5 px-1.5 py-0.2 bg-rose-100 text-rose-700 rounded text-[10px] font-bold">
+                              {tr('যোগ করা আছে', 'Added')}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-2 text-slate-600">
+                          <div>{p.category || '—'}</div>
+                          {p.vendor && <div className="text-[10px] text-purple-700">{p.vendor}</div>}
+                        </td>
+                        <td className="p-2 text-center font-mono text-slate-600">
+                          {p.isTile && p.w && p.h ? `${p.w}x${p.h}"` : tr('অন্যান্য', 'Non-Tile')}
+                        </td>
+                        <td className="p-2 text-right font-mono font-bold">
+                          <span className={av.hasStock ? 'text-emerald-800' : 'text-rose-600'}>
+                            {av.stockBox}B / {av.stockPiece}P
+                          </span>
+                          {p.isTile && <div className="text-[10px] text-slate-500">{av.stockSft.toFixed(1)} SFT</div>}
+                        </td>
+                        <td className="p-2 text-center">
+                          <button
+                            type="button"
+                            className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-600 text-white rounded font-bold cursor-pointer"
+                          >
+                            {tr('নির্বাচন', 'Select')}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {filteredStockPickerProducts.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="p-6 text-center text-slate-400">
+                        {tr('কোনো পণ্য পাওয়া যায়নি', 'No products found')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
