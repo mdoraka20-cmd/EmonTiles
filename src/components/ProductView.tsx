@@ -917,7 +917,7 @@ export const ProductView: React.FC<ProductViewProps> = ({
                 <th className="p-2 text-right w-16">{tr('Sft/প্যাক', 'Sft/Pack')}</th>
                 <th className="p-2 text-right w-16">{tr('পিস/প্যাক', 'Qty/Pack')}</th>
                 <th className="p-2 text-right w-20">{tr('বিক্রয় দর', 'Sales Price')}</th>
-                <th className="p-2 text-right w-24">{tr('বর্তমান স্টক', 'Stock')}</th>
+                <th className="p-2 text-right w-28">{tr('বর্তমান স্টক (বক্স/পিস)', 'Stock (Box/Pcs)')}</th>
                 <th className="p-2 text-center w-12">{tr('মুছুন', 'Del')}</th>
               </tr>
             </thead>
@@ -976,7 +976,7 @@ export const ProductView: React.FC<ProductViewProps> = ({
                     </td>
                     <td className="p-2 text-right font-mono">
                       <div className="font-bold text-slate-800">
-                        {p.stockBox || 0} B
+                        {p.stockBox || 0}/{String(p.stockPiece || 0).padStart(2, '0')}
                       </div>
                       <div className="text-[10px] text-slate-500">
                         {p.isTile ? `${(p.stockSft || 0).toFixed(1)} sft` : `${p.stockPiece || 0} pcs`}

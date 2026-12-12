@@ -271,7 +271,7 @@ export const ProductSearchSelect: React.FC<ProductSearchSelectProps> = ({
                 </span>
               )}
               <span className="text-[10px] font-mono font-semibold text-blue-700 shrink-0 ml-1">
-                [{tr('স্টক:', 'Stock:')} {selectedProd.stockBox || 0} {tr('বক্স', 'Box')}]
+                [{tr('স্টক:', 'Stock:')} {selectedProd.stockBox || 0}/{String(selectedProd.stockPiece || 0).padStart(2, '0')}]
               </span>
             </div>
             {!disabled && (
