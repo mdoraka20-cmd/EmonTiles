@@ -62,13 +62,14 @@ const MoccaTilesLogo: React.FC = () => (
 );
 
 // Circular DUE / PAID Rubber Seal Stamp matching invoice reference image
-const DuePaidStamp: React.FC<{ isPaid: boolean }> = ({ isPaid }) => {
+const DuePaidStamp: React.FC<{ isPaid: boolean; dueAmount?: number }> = ({ isPaid, dueAmount }) => {
   const color = isPaid ? '#15803d' : '#b91c1c';
   const label = isPaid ? 'PAID' : 'DUE';
+  const amountStr = !isPaid && dueAmount && dueAmount > 0 ? `৳ ${(dueAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '';
 
   return (
-    <div className="select-none pointer-events-none transform -rotate-6 inline-block">
-      <svg width="105" height="105" viewBox="0 0 120 120">
+    <div className="select-none pointer-events-none transform -rotate-6 inline-block text-center">
+      <svg width="115" height="115" viewBox="0 0 120 120">
         <defs>
           <path id="topCurve" d="M 18,60 A 42,42 0 0,1 102,60" fill="none" />
           <path id="bottomCurve" d="M 102,60 A 42,42 0 0,1 18,60" fill="none" />
@@ -90,14 +91,16 @@ const DuePaidStamp: React.FC<{ isPaid: boolean }> = ({ isPaid }) => {
           </textPath>
         </text>
 
-        {/* Center Mini House */}
-        <polygon points="60,37 46,47 74,47" fill="none" stroke={color} strokeWidth="1.5" />
-        
-        {/* Center Banner */}
-        <rect x="25" y="49" width="70" height="22" rx="3" fill={color} />
-        <text x="60" y="65" textAnchor="middle" fontSize="15" fontWeight="900" fill="#ffffff" fontFamily="sans-serif" letterSpacing="1.5">
+        {/* Center Banner / Text */}
+        <rect x="18" y={amountStr ? "42" : "48"} width="84" height={amountStr ? "32" : "24"} rx="3" fill={color} />
+        <text x="60" y={amountStr ? "57" : "64"} textAnchor="middle" fontSize="14" fontWeight="900" fill="#ffffff" fontFamily="sans-serif" letterSpacing="1">
           {label}
         </text>
+        {amountStr && (
+          <text x="60" y="69" textAnchor="middle" fontSize="9.5" fontWeight="bold" fill="#ffffff" fontFamily="monospace" letterSpacing="0.5">
+            {amountStr}
+          </text>
+        )}
       </svg>
     </div>
   );
@@ -449,8 +452,8 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                 {/* 4. Bottom Section for Invoice: Rounded Memo Box, Inword, Warning & Rounded Calculation Box */}
                 {type === 'invoice' && (
                   <div className="flex justify-between items-start gap-4 mt-2">
-                    {/* Left: Rounded Memo Box, Inword, Special notice */}
-                    <div className="w-[58%] flex flex-col justify-between min-h-[200px]">
+                    {/* Left: Rounded Memo Box, Inword, Special notice & Stamp */}
+                    <div className="w-[58%] flex flex-col justify-between">
                       <div>
                         {/* Rounded Memo box */}
                         <div className="border border-slate-400 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 mb-3 w-full min-h-[38px]">
@@ -465,11 +468,16 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                           </div>
                         </div>
 
-                        {/* Special Bengali Notice from shop config */}
-                        <div className="text-xs text-slate-900 leading-snug font-medium mb-3">
-                          <div className="font-bold">{tr('বিশেষ দ্র:', 'Special Note:')}</div>
-                          <div className="whitespace-pre-line">
-                            {shop.note || tr('চায়না, ভেজা, সিমেন্ট লাগানো টাইলস ফেরত যোগ্য নয়।\nঅবশ্যই ২ মাসের ভিতর টাইলস ফেরত দিতে হবে।', 'China, wet, or cemented tiles are non-returnable.\nReturns must be made within 2 months.')}
+                        {/* Special Bengali Notice & Stamp side-by-side */}
+                        <div className="flex items-center justify-between gap-3 mb-2">
+                          <div className="text-xs text-slate-900 leading-snug font-medium flex-1">
+                            <div className="font-bold">{tr('বিশেষ দ্র:', 'Special Note:')}</div>
+                            <div className="whitespace-pre-line">
+                              {shop.note || tr('চায়না, ভেজা, সিমেন্ট লাগানো টাইলস ফেরত যোগ্য নয়।\nঅবশ্যই ২ মাসের ভিতর টাইলস ফেরত দিতে হবে।', 'China, wet, or cemented tiles are non-returnable.\nReturns must be made within 2 months.')}
+                            </div>
+                          </div>
+                          <div className="shrink-0 flex items-center justify-center px-1">
+                            <DuePaidStamp isPaid={isPaid} dueAmount={totals.due} />
                           </div>
                         </div>
                       </div>
