@@ -3,7 +3,6 @@ import { AppUser, ShopConfig } from '../types';
 import { StorageService } from '../services/storage';
 import { useLanguage, LangToggleButton } from '../contexts/LanguageContext';
 import {
-  Lock,
   User,
   KeyRound,
   CheckCircle2,
@@ -20,11 +19,27 @@ interface LoginPageProps {
   onLoginSuccess: (user: AppUser) => void;
 }
 
+const REMEMBER_USER_KEY = 'emon_tiles_remembered_username_v1';
+
 export const LoginPage: React.FC<LoginPageProps> = ({ shop, users: propUsers, onLoginSuccess }) => {
   const { tr } = useLanguage();
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(() => {
+    try {
+      return localStorage.getItem(REMEMBER_USER_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem(REMEMBER_USER_KEY));
+    } catch {
+      return false;
+    }
+  });
   const [showPassword, setShowPassword] = useState(false);
+  const [showForgotHint, setShowForgotHint] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -58,6 +73,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ shop, users: propUsers, on
         return;
       }
 
+      try {
+        if (rememberMe) {
+          localStorage.setItem(REMEMBER_USER_KEY, username.trim());
+        } else {
+          localStorage.removeItem(REMEMBER_USER_KEY);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
       StorageService.setCurrentUser(foundUser);
       StorageService.setAuthSession(true);
       setSuccessMsg(
@@ -68,63 +93,120 @@ export const LoginPage: React.FC<LoginPageProps> = ({ shop, users: propUsers, on
       );
       setTimeout(() => {
         onLoginSuccess(foundUser);
-      }, 400);
-    }, 250);
+      }, 350);
+    }, 220);
   };
 
   return (
-    <div className="min-h-screen bg-linear-to-br from-rose-50 via-pink-50/75 to-white flex flex-col justify-between text-xs select-none">
-      {/* Top Clean Shop Title Bar */}
-      <header className="flex items-center justify-between px-6 py-3 bg-white/90 backdrop-blur-xs border-b border-pink-100 text-slate-700 gap-3">
+    <div className="min-h-screen relative flex flex-col justify-between bg-white text-slate-800 select-none overflow-x-hidden">
+      {/* Split Teal Left Backdrop matching reference */}
+      <div
+        className="hidden md:block fixed inset-y-0 left-0 w-1/2 bg-gradient-to-br from-[#5CA4A2] via-[#4C9492] to-[#3B817F] pointer-events-none"
+        aria-hidden="true"
+      />
+
+      {/* Top Subtle Utility Bar */}
+      <header className="relative z-10 flex items-center justify-between px-6 sm:px-10 py-4 gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Building2 className="w-4 h-4 text-pink-600 shrink-0" />
-          <span className="text-slate-900 font-bold text-sm truncate whitespace-nowrap">{shopName}</span>
+          <div className="w-8 h-8 rounded-lg bg-slate-900/90 md:bg-white/15 border border-slate-200 md:border-white/25 flex items-center justify-center shrink-0">
+            {shop.logoUrl ? (
+              <img src={shop.logoUrl} alt={shopName} className="w-full h-full rounded-lg object-cover" />
+            ) : (
+              <Building2 className="w-4 h-4 text-white" />
+            )}
+          </div>
+          <span className="font-bold text-sm text-slate-900 md:text-white truncate whitespace-nowrap">
+            {shopName}
+          </span>
         </div>
+
         <LangToggleButton variant="light" />
       </header>
 
-      {/* Main Center Card */}
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="max-w-md w-full bg-white border border-pink-200/80 rounded-2xl shadow-xl shadow-pink-200/40 overflow-hidden text-slate-800">
-          {/* Header Banner */}
-          <div className="bg-linear-to-b from-pink-50/90 via-rose-50/50 to-white px-6 py-6 text-center border-b border-pink-100">
-            <div className="inline-flex p-3.5 bg-pink-100/80 border border-pink-200 text-pink-600 rounded-xl mb-3">
-              <Lock className="w-7 h-7" />
+      {/* Main Split Portal Card */}
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-6 sm:px-6 lg:px-8">
+        <div className="max-w-4xl w-full bg-white rounded-2xl shadow-2xl shadow-slate-900/15 border border-slate-200/80 overflow-hidden grid grid-cols-1 md:grid-cols-2">
+          {/* Left Teal Brand & Feature Panel */}
+          <div className="bg-gradient-to-br from-[#5CA4A2] via-[#4D9593] to-[#387D7B] text-white p-8 sm:p-10 lg:p-12 flex flex-col justify-center relative overflow-hidden">
+            <div
+              className="absolute -right-12 -top-12 w-44 h-44 rounded-full bg-white/10 pointer-events-none"
+              aria-hidden="true"
+            />
+            <div
+              className="absolute -left-10 -bottom-14 w-36 h-36 rounded-full bg-black/5 pointer-events-none"
+              aria-hidden="true"
+            />
+
+            <div className="relative z-10 text-center md:text-left">
+              <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-white/15 border border-white/25 mb-5">
+                <LogIn className="w-6 h-6 text-white" />
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance">
+                {tr('স্টোর পোর্টাল', 'Member Portal')}
+              </h1>
+              <p className="mt-2.5 text-sm text-white/90 leading-relaxed max-w-sm mx-auto md:mx-0">
+                {tr(
+                  `${shopName}-এর বিল, চালান, স্টক ও বকেয়া হিসাব এক জায়গায় পরিচালনা করতে সাইন ইন করুন।`,
+                  `Sign in to manage ${shopName} invoices, stock, challans, and accounts in one place.`
+                )}
+              </p>
+
+              <ul className="mt-7 space-y-3 text-xs sm:text-sm text-white/95 text-left inline-block md:block">
+                <li className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
+                  <span>{tr('সুরক্ষিত ও ভূমিকা-ভিত্তিক লগিন', 'Secure sign-in & role access')}</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
+                  <span>{tr('বিক্রয় চালান ও ডেলিভারি মনিটরিং', 'Orders, invoices & challans')}</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
+                  <span>{tr('তাৎক্ষণিক স্টক ও বাকি লেজার', 'Real-time stock & customer ledger')}</span>
+                </li>
+              </ul>
             </div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight text-balance">
-              {tr('লগিন প্যানেল · ইউজার লগিন', 'User Login Panel')}
-            </h1>
-            <p className="mt-1.5 text-sm text-pink-700 font-semibold">
-              {shopName}
-            </p>
           </div>
 
-          {/* Form Body */}
-          <div className="p-6 space-y-5">
+          {/* Right White Login Form Panel */}
+          <div className="bg-white p-7 sm:p-10 lg:p-12 flex flex-col justify-center">
+            <div className="mb-6 text-center">
+              <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+                {tr('লগিন করুন', 'Log in')}
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                {tr('আপনার অ্যাকাউন্টের তথ্য দিয়ে প্রবেশ করুন', 'Enter your credentials to continue')}
+              </p>
+            </div>
+
             {errorMsg && (
               <div
                 role="alert"
-                className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 flex items-center gap-2.5"
+                className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 flex items-center gap-2.5 text-xs"
               >
                 <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-                <span className="font-medium text-xs">{errorMsg}</span>
+                <span className="font-medium">{errorMsg}</span>
               </div>
             )}
 
             {successMsg && (
               <div
                 role="status"
-                className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 flex items-center gap-2.5"
+                className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 flex items-center gap-2.5 text-xs"
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-                <span className="font-medium text-xs">{successMsg}</span>
+                <span className="font-medium">{successMsg}</span>
               </div>
             )}
 
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label htmlFor="login-username" className="block text-slate-700 font-semibold mb-1.5 text-xs">
-                  {tr('ইউজারনেম (Username)', 'Username')}
+                <label
+                  htmlFor="login-username"
+                  className="block text-slate-700 font-semibold mb-1.5 text-xs"
+                >
+                  {tr('ইউজারনেম', 'Username')}
                 </label>
                 <div className="relative">
                   <input
@@ -133,17 +215,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ shop, users: propUsers, on
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder={tr('আপনার ইউজারনেম দিন', 'Enter your username')}
+                    placeholder={tr('ইউজারনেম লিখুন', 'Enter your username')}
                     autoComplete="username"
-                    className="w-full pl-9 pr-3 py-3 bg-pink-50/35 border border-pink-200 rounded-xl text-slate-900 placeholder:text-slate-400 font-medium text-sm focus:bg-white focus:border-pink-500 focus:outline-hidden focus:ring-2 focus:ring-pink-200 transition"
+                    className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 font-medium text-sm focus:border-[#387D7B] focus:outline-hidden focus:ring-2 focus:ring-[#387D7B]/20 transition"
                   />
-                  <User className="w-4 h-4 text-pink-400 absolute left-3 top-3.5 pointer-events-none" />
+                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="login-password" className="block text-slate-700 font-semibold mb-1.5 text-xs">
-                  {tr('পাসওয়ার্ড (Password)', 'Password')}
+                <label
+                  htmlFor="login-password"
+                  className="block text-slate-700 font-semibold mb-1.5 text-xs"
+                >
+                  {tr('পাসওয়ার্ড', 'Password')}
                 </label>
                 <div className="relative">
                   <input
@@ -152,11 +237,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ shop, users: propUsers, on
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={tr('আপনার পাসওয়ার্ড দিন', 'Enter your password')}
+                    placeholder={tr('পাসওয়ার্ড লিখুন', 'Enter your password')}
                     autoComplete="current-password"
-                    className="w-full pl-9 pr-11 py-3 bg-pink-50/35 border border-pink-200 rounded-xl text-slate-900 placeholder:text-slate-400 font-medium font-mono text-sm focus:bg-white focus:border-pink-500 focus:outline-hidden focus:ring-2 focus:ring-pink-200 transition"
+                    className="w-full pl-10 pr-11 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 font-medium font-mono text-sm focus:border-[#387D7B] focus:outline-hidden focus:ring-2 focus:ring-[#387D7B]/20 transition"
                   />
-                  <KeyRound className="w-4 h-4 text-pink-400 absolute left-3 top-3.5 pointer-events-none" />
+                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                   <button
                     type="button"
                     aria-label={
@@ -165,43 +250,75 @@ export const LoginPage: React.FC<LoginPageProps> = ({ shop, users: propUsers, on
                         : tr('পাসওয়ার্ড দেখুন', 'Show password')
                     }
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-2.5 top-2.5 p-1.5 text-slate-500 hover:text-pink-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-pink-400 rounded-lg transition cursor-pointer"
+                    className="absolute right-2.5 top-2 p-1.5 text-slate-400 hover:text-[#387D7B] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#387D7B] rounded-md transition cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
+              <div className="flex items-center justify-between gap-2 text-xs pt-0.5">
+                <label className="inline-flex items-center gap-2 text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-[#387D7B] focus:ring-[#387D7B] cursor-pointer"
+                  />
+                  <span>{tr('মনে রাখুন', 'Remember me')}</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setShowForgotHint((prev) => !prev)}
+                  className="text-[#357A78] hover:text-[#285E5C] font-semibold cursor-pointer transition-colors"
+                >
+                  {tr('পাসওয়ার্ড ভুলে গেছেন?', 'Forgot password?')}
+                </button>
+              </div>
+
+              {showForgotHint && (
+                <div className="p-2.5 rounded-lg bg-teal-50/70 border border-teal-200 text-[11px] text-teal-900 leading-relaxed">
+                  {tr(
+                    `পাসওয়ার্ড রিসেট করতে প্রধান এডমিনের সাথে যোগাযোগ করুন (${shop.phones || 'Admin Panel'})।`,
+                    `Please contact your store Admin to reset your password (${shop.phones || 'Admin Panel'}).`
+                  )}
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 px-6 bg-pink-600 hover:bg-pink-700 active:bg-pink-800 disabled:opacity-50 text-white font-bold rounded-xl shadow-md shadow-pink-300/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2 cursor-pointer transition flex items-center justify-center gap-2 mt-2 text-sm min-h-[46px] whitespace-nowrap"
+                className="w-full py-3 px-6 bg-[#357A78] hover:bg-[#2B6664] active:bg-[#235452] disabled:opacity-50 text-white font-bold rounded-lg shadow-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#357A78] focus-visible:ring-offset-2 cursor-pointer transition-colors flex items-center justify-center gap-2 mt-2 text-sm min-h-[44px] whitespace-nowrap"
               >
                 {isLoading ? (
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 ) : (
                   <>
                     <LogIn className="w-4 h-4 shrink-0" />
-                    <span>{tr('লগিন করে প্রবেশ করুন', 'Sign In to Dashboard')}</span>
+                    <span>{tr('লগিন', 'Login')}</span>
                   </>
                 )}
               </button>
             </form>
-          </div>
 
-          {/* Footer note */}
-          <div className="bg-pink-50/50 px-6 py-3 border-t border-pink-100 text-center text-slate-600 text-[11px]">
-            {tr(
-              'প্রতিবার ব্রাউজার বন্ধ করে পুনরায় ওপেন করলে নিরাপত্তার জন্য নতুন করে লগিন করতে হবে।',
-              'For security, you will need to sign in again when reopening the browser.'
-            )}
+            <p className="mt-5 text-center text-[11px] text-slate-500">
+              {tr(
+                'ব্রাউজার বন্ধ করলে নিরাপত্তার স্বার্থে পুনরায় লগিন করতে হবে।',
+                'For security, sign-in is required whenever you reopen your browser.'
+              )}
+            </p>
           </div>
         </div>
       </main>
 
-      {/* Bottom Footer */}
-      <footer className="py-3 px-4 bg-white/85 border-t border-pink-100 text-slate-600 text-center text-[11px] leading-relaxed">
-        {shopName} · {shop.address} · {tr('হেল্পলাইন:', 'Helpline:')} {shop.phones}
+      {/* Subtle Bottom Footer */}
+      <footer className="relative z-10 py-3.5 px-6 text-center text-[11px] text-slate-500">
+        <span>
+          © {new Date().getFullYear()} {shopName}
+          {shop.address ? ` · ${shop.address}` : ''}
+          {shop.phones ? ` · ${shop.phones}` : ''}
+        </span>
       </footer>
     </div>
   );

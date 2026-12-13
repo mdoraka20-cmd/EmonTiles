@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ActiveTab, AppUser, ContactsInfo, Customer, DealerDeal, DeliveryChallan, Invoice, NoticeBanner, Payment, Product, ShopConfig, SmsComposeRequest, SmsGatewaySettings, SmsLog, StockInRecord, Txn, StaffPermissions } from './types';
 import { StorageService } from './services/storage';
-import { HeaderToolbar } from './components/HeaderToolbar';
+import { HeaderToolbar, TopOverviewBar } from './components/HeaderToolbar';
 import { DashboardView } from './components/DashboardView';
 import { OrderView } from './components/OrderView';
 import { StockInventoryView } from './components/StockInventoryView';
@@ -379,7 +379,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col font-sans select-none antialiased">
+    <div className="min-h-screen md:h-screen bg-[#F4F6FA] flex flex-col md:flex-row font-sans select-none antialiased md:overflow-hidden">
       <HeaderToolbar
         activeTab={activeTab}
         onTabChange={handleTabChange}
@@ -392,7 +392,18 @@ export default function App() {
         notice={notice}
       />
 
-      <main className="flex-1 overflow-auto">
+      <div className="flex-1 flex flex-col min-w-0 md:overflow-hidden">
+        <TopOverviewBar
+          activeTab={activeTab}
+          currentDateStr={currentDateStr}
+          currentUser={currentUser}
+          onOpenLoginModal={() => setIsLoginModalOpen(true)}
+          onLogout={handleLogout}
+          permissions={staffPermissions}
+          notice={notice}
+        />
+
+        <main className="flex-1 overflow-y-auto">
         {activeTab === 'dashboard' && (
           <DashboardView
             invoices={invoices}
@@ -628,7 +639,8 @@ export default function App() {
             onDataReload={refreshAllData}
           />
         )}
-      </main>
+        </main>
+      </div>
 
       {isCustomerPickerOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
