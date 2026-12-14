@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppUser, ShopConfig } from '../types';
 import { StorageService } from '../services/storage';
 import { useLanguage, LangToggleButton } from '../contexts/LanguageContext';
@@ -11,6 +11,7 @@ import {
   EyeOff,
   LogIn,
   Building2,
+  ArrowRight,
 } from 'lucide-react';
 
 interface LoginPageProps {
@@ -43,8 +44,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({ shop, users: propUsers, on
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [showWelcomeSplash, setShowWelcomeSplash] = useState(true);
+  const [isSplashFading, setIsSplashFading] = useState(false);
+  const [splashProgress, setSplashProgress] = useState(false);
 
   const shopName = shop.name || 'ইমন টাইলস এন্ড স্যানিটারি';
+
+  const dismissSplash = () => {
+    setIsSplashFading(true);
+    setTimeout(() => {
+      setShowWelcomeSplash(false);
+    }, 320);
+  };
+
+  useEffect(() => {
+    const startRaf = requestAnimationFrame(() => setSplashProgress(true));
+    const fadeTimer = setTimeout(() => {
+      setIsSplashFading(true);
+    }, 2100);
+    const doneTimer = setTimeout(() => {
+      setShowWelcomeSplash(false);
+    }, 2450);
+
+    return () => {
+      cancelAnimationFrame(startRaf);
+      clearTimeout(fadeTimer);
+      clearTimeout(doneTimer);
+    };
+  }, []);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,6 +123,84 @@ export const LoginPage: React.FC<LoginPageProps> = ({ shop, users: propUsers, on
       }, 350);
     }, 220);
   };
+
+  if (showWelcomeSplash) {
+    return (
+      <div
+        onClick={dismissSplash}
+        className={`min-h-screen bg-[#111322] text-white flex flex-col items-center justify-center p-4 sm:p-8 select-none relative overflow-hidden cursor-pointer transition-opacity duration-300 ${
+          isSplashFading ? 'opacity-0' : 'opacity-100'
+        }`}
+      >
+        {/* Subtle Architectural Teal & Slate Grid Backdrop */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 50% 35%, rgba(77, 149, 147, 0.24) 0%, rgba(17, 19, 34, 0) 62%), linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px)',
+            backgroundSize: '100% 100%, 44px 44px, 44px 44px',
+          }}
+        />
+
+        {/* Language Toggle in Top Corner */}
+        <div
+          className="absolute top-4 right-5 z-20"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <LangToggleButton variant="dark" />
+        </div>
+
+        {/* Center Executive Welcome Card */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="relative z-10 max-w-lg w-full bg-[#171A2E]/95 border border-white/12 rounded-2xl p-8 sm:p-11 text-center shadow-2xl"
+        >
+          {/* Geometric OS Technology Emblem */}
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-[#5CA4A2] via-[#458D8B] to-[#2F6E6C] border border-white/25 shadow-lg flex items-center justify-center mb-6">
+            <span className="font-mono font-black text-2xl tracking-tight text-white">OS</span>
+          </div>
+
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-300/90 mb-2">
+            {shopName}
+          </p>
+
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance leading-snug">
+            WELCOME TO OS TECHNOLOGY
+          </h1>
+
+          <p className="mt-3 text-xs sm:text-sm text-slate-300 leading-relaxed max-w-sm mx-auto">
+            {tr(
+              'স্মার্ট ইনভয়েস, ডেলিভারি চালান ও স্টক ম্যানেজমেন্ট পোর্টালে আপনাকে স্বাগতম।',
+              'Welcome to your smart invoice, challan & inventory management portal.'
+            )}
+          </p>
+
+          {/* Smooth Progress Bar */}
+          <div className="mt-7 space-y-2.5">
+            <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[#5CA4A2] to-teal-300 rounded-full transition-transform duration-[2000ms] ease-out origin-left motion-reduce:transition-none"
+                style={{ transform: splashProgress ? 'scaleX(1)' : 'scaleX(0.08)' }}
+              />
+            </div>
+            <p className="text-[11px] text-slate-400 font-medium">
+              {tr('লগিন প্যানেল চালু হচ্ছে...', 'Opening login panel...')}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={dismissSplash}
+            className="mt-6 inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#357A78] hover:bg-[#2B6664] text-white font-bold text-xs rounded-lg shadow-sm cursor-pointer transition-colors whitespace-nowrap"
+          >
+            <span>{tr('লগিন প্যানেলে প্রবেশ করুন', 'Continue to Login')}</span>
+            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen relative flex flex-col justify-between bg-white text-slate-800 select-none overflow-x-hidden">
