@@ -167,12 +167,11 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
     };
   }, []);
 
-  const canDispatch = currentUser?.role === 'admin' || (permissions ? permissions.canDispatchDelivery : true);
-  const canStockIn = currentUser?.role === 'admin' || (permissions ? permissions.canStockIn : true);
-  const canDeletePending =
-    currentUser?.role === 'admin' || Boolean(permissions?.canDeletePendingChallan);
-  const canDeleteDeliveryHistory =
-    currentUser?.role === 'admin' || Boolean(permissions?.canDeleteDeliveryChallan);
+  const isAdmin = currentUser?.role === 'admin';
+  const canDispatch = isAdmin || (permissions ? permissions.canDispatchDelivery : true);
+  const canStockIn = isAdmin || (permissions ? permissions.canStockIn : true);
+  const canDeletePending = isAdmin;
+  const canDeleteDeliveryHistory = isAdmin;
 
   const showMsg = (msg: string) => {
     setActionErrorMsg('');
@@ -1257,19 +1256,11 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
                           >
                             <Printer className="w-3.5 h-3.5" />
                           </button>
-                          {!isDelivered && (
+                          {isAdmin && !isDelivered && (
                             <button
                               onClick={() => handleDeletePendingChallanClick(inv)}
-                              title={
-                                canDeletePending
-                                  ? tr('পেন্ডিং চালান ডিলিট করুন', 'Delete Pending Challan')
-                                  : tr('ডিলিট করতে এডমিন অনুমতি বা পাসওয়ার্ড প্রয়োজন', 'Admin approval or password required to delete')
-                              }
-                              className={`p-1 rounded border cursor-pointer transition ${
-                                canDeletePending
-                                  ? 'bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border-rose-300'
-                                  : 'bg-slate-100 hover:bg-amber-50 text-slate-500 hover:text-amber-700 border-slate-300'
-                              }`}
+                              title={tr('পেন্ডিং চালান ডিলিট করুন', 'Delete Pending Challan')}
+                              className="p-1 rounded border cursor-pointer transition bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border-rose-300"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -2285,21 +2276,15 @@ export const StockInventoryView: React.FC<StockInventoryViewProps> = ({
                             <Printer className="w-3 h-3" />
                             {isManual ? tr('স্লিপ', 'Slip') : tr('চালান', 'Challan')}
                           </button>
-                          <button
-                            onClick={() => handleDeleteDeliveryHistoryClick(ch)}
-                            title={
-                              canDeleteDeliveryHistory
-                                ? tr('ডেলিভারি / স্টক আউট ইতিহাস ডিলিট করুন', 'Delete delivery / stock out history')
-                                : tr('ডিলিট করতে এডমিন অনুমতি বা পাসওয়ার্ড প্রয়োজন', 'Admin permission or password required to delete')
-                            }
-                            className={`p-1 rounded border cursor-pointer transition ${
-                              canDeleteDeliveryHistory
-                                ? 'bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border-rose-300'
-                                : 'bg-slate-100 hover:bg-amber-50 text-slate-500 hover:text-amber-700 border-slate-300'
-                            }`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {isAdmin && (
+                            <button
+                              onClick={() => handleDeleteDeliveryHistoryClick(ch)}
+                              title={tr('ডেলিভারি / স্টক আউট ইতিহাস ডিলিট করুন', 'Delete delivery / stock out history')}
+                              className="p-1 rounded border cursor-pointer transition bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border-rose-300"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

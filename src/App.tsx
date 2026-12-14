@@ -491,6 +491,7 @@ export default function App() {
         {activeTab === 'products' && (
           <ProductView
             products={products}
+            invoices={invoices}
             currentUser={currentUser}
             onSaveProduct={handleSaveProduct}
             onDeleteProduct={handleDeleteProduct}

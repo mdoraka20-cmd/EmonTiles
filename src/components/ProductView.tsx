@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Product } from '../types';
+import { Invoice, Product } from '../types';
 import { StorageService } from '../services/storage';
 import { FirestoreSyncService } from '../services/firestoreSync';
 import { formatMoney, formatQty, formatQty4, parseNum } from '../utils/numberWords';
@@ -16,6 +16,7 @@ import {
   Tags,
   X,
   AlertCircle,
+  AlertTriangle,
   RefreshCw,
   Building2,
   Award,
@@ -24,6 +25,7 @@ import {
 
 interface ProductViewProps {
   products: Product[];
+  invoices?: Invoice[];
   onSaveProduct: (prod: Product) => void;
   onDeleteProduct: (id: number) => void;
   onProductsReload?: () => void;
@@ -33,6 +35,7 @@ interface ProductViewProps {
 
 export const ProductView: React.FC<ProductViewProps> = ({
   products,
+  invoices = [],
   onSaveProduct,
   onDeleteProduct,
   onProductsReload,
@@ -79,6 +82,13 @@ export const ProductView: React.FC<ProductViewProps> = ({
   // Table Filters
   const [filterVendor, setFilterVendor] = useState<string>('all');
   const [filterGrade, setFilterGrade] = useState<string>('all');
+
+  // Product Delete Confirmation / Invoiced Block Modal State
+  const [deleteDialog, setDeleteDialog] = useState<{
+    mode: 'confirm' | 'blocked';
+    product: Product;
+    usedInvoiceNos: number[];
+  } | null>(null);
 
   // Keep categories, vendors, and selected product in sync with Storage / Firebase live changes
   useEffect(() => {
@@ -379,25 +389,58 @@ export const ProductView: React.FC<ProductViewProps> = ({
     );
   };
 
+  const getUsedInvoiceNos = (prod: Product) => {
+    const prodNameLower = (prod.name || '').trim().toLowerCase();
+    return invoices
+      .filter((inv) =>
+        (inv.items || []).some(
+          (it) =>
+            Number(it.productId) === prod.id ||
+            (it.productId == null && prodNameLower && (it.name || '').trim().toLowerCase() === prodNameLower)
+        )
+      )
+      .map((inv) => inv.no);
+  };
+
+  const requestDeleteProduct = (prod: Product) => {
+    const usedInvoiceNos = getUsedInvoiceNos(prod);
+    if (usedInvoiceNos.length > 0 && currentUser?.role !== 'admin') {
+      setDeleteDialog({
+        mode: 'blocked',
+        product: prod,
+        usedInvoiceNos,
+      });
+      return;
+    }
+    setDeleteDialog({
+      mode: 'confirm',
+      product: prod,
+      usedInvoiceNos,
+    });
+  };
+
+  const confirmDeleteProduct = () => {
+    if (!deleteDialog || deleteDialog.mode !== 'confirm') return;
+    const prod = deleteDialog.product;
+    const latestUsedInvoiceNos = getUsedInvoiceNos(prod);
+    if (latestUsedInvoiceNos.length > 0 && currentUser?.role !== 'admin') {
+      setDeleteDialog({
+        mode: 'blocked',
+        product: prod,
+        usedInvoiceNos: latestUsedInvoiceNos,
+      });
+      return;
+    }
+    onDeleteProduct(prod.id);
+    if (selectedProd?.id === prod.id) {
+      handleNew();
+    }
+    setDeleteDialog(null);
+  };
+
   const handleDelete = () => {
     if (!selectedProd) return;
-    const executeDelete = () => {
-      onDeleteProduct(selectedProd.id);
-      handleNew();
-    };
-
-    if (onRequireAdminAuth) {
-      onRequireAdminAuth(
-        tr(`পণ্য '${selectedProd.name}' মুছে ফেলা`, `Delete Product '${selectedProd.name}'`),
-        executeDelete,
-        tr(
-          `PID: #${selectedProd.id} | কোড: ${selectedProd.code} | ব্র্যান্ড: ${selectedProd.vendor || '—'} | গ্রেড: Grade ${selectedProd.grade || 'A'}`,
-          `PID: #${selectedProd.id} | Code: ${selectedProd.code} | Brand: ${selectedProd.vendor || '—'} | Grade ${selectedProd.grade || 'A'}`
-        )
-      );
-    } else {
-      executeDelete();
-    }
+    requestDeleteProduct(selectedProd);
   };
 
   const filteredCategories = categories.filter((c) =>
@@ -987,29 +1030,9 @@ export const ProductView: React.FC<ProductViewProps> = ({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          const executeDelete = () => {
-                            onDeleteProduct(p.id);
-                            if (selectedProd?.id === p.id) {
-                              handleNew();
-                            }
-                          };
-                          if (currentUser?.role === 'admin') {
-                            executeDelete();
-                          } else if (onRequireAdminAuth) {
-                            onRequireAdminAuth(
-                              tr(`পণ্য '${p.name}' মুছে ফেলা`, `Delete Product '${p.name}'`),
-                              executeDelete,
-                              tr(`আইডি: #${p.id} | কোড: ${p.code}`, `ID: #${p.id} | Code: ${p.code}`)
-                            );
-                          } else {
-                            executeDelete();
-                          }
+                          requestDeleteProduct(p);
                         }}
-                        title={
-                          currentUser?.role === 'admin'
-                            ? tr('সরাসরি পণ্য মুছুন (Admin Delete)', 'Delete product directly (Admin)')
-                            : tr('এডমিন পারমিশন নিয়ে মুছুন', 'Admin permission required to delete')
-                        }
+                        title={tr('পণ্য ডিলিট করুন', 'Delete product')}
                         className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1459,6 +1482,113 @@ export const ProductView: React.FC<ProductViewProps> = ({
               >
                 {tr('সম্পন্ন', 'Done')}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Product Delete Confirmation / Blocked Dialog (No window.confirm/alert) */}
+      {deleteDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full border border-slate-300 overflow-hidden text-xs">
+            <div
+              className={`px-4 py-3 text-white flex items-center justify-between ${
+                deleteDialog.mode === 'blocked' ? 'bg-amber-700' : 'bg-rose-700'
+              }`}
+            >
+              <div className="flex items-center gap-2 font-bold text-sm">
+                {deleteDialog.mode === 'blocked' ? (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                )}
+                <span>
+                  {deleteDialog.mode === 'blocked'
+                    ? tr('ডিলিট করা সম্ভব নয়', 'Cannot Delete Product')
+                    : tr('প্রোডাক্ট ডিলিট নিশ্চিতকরণ', 'Confirm Product Delete')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteDialog(null)}
+                className="text-white/80 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {deleteDialog.mode === 'blocked' ? (
+                <>
+                  <p className="text-slate-800 text-sm font-semibold leading-relaxed">
+                    {tr(
+                      `ইনভয়েস নং ${deleteDialog.usedInvoiceNos.map((n) => `#${n}`).join(', ')} এ এই প্রোডাক্ট এন্ট্রি করা আছে, ডিলিট করা সম্ভব নয়।`,
+                      `This product is entered in Invoice No(s) ${deleteDialog.usedInvoiceNos.map((n) => `#${n}`).join(', ')}, so it cannot be deleted.`
+                    )}
+                  </p>
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-1 text-amber-950">
+                    <div className="font-bold">
+                      {deleteDialog.product.name} ({deleteDialog.product.code})
+                    </div>
+                    <div className="font-mono text-[11px] text-amber-800">
+                      PID: #{deleteDialog.product.id} · {tr('ইনভয়েস নং:', 'Invoice No(s):')}{' '}
+                      {deleteDialog.usedInvoiceNos.map((n) => `#${n}`).join(', ')}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-slate-800 text-sm font-semibold leading-relaxed">
+                    {tr(
+                      'আপনি কি নিশ্চিত এটা ডিলিট করতে চান?',
+                      'Are you sure you want to delete this product?'
+                    )}
+                  </p>
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1 text-slate-700">
+                    <div className="font-bold text-slate-900">{deleteDialog.product.name}</div>
+                    <div className="font-mono text-[11px] text-slate-600">
+                      PID: #{deleteDialog.product.id} · {tr('কোড:', 'Code:')} {deleteDialog.product.code}
+                    </div>
+                  </div>
+                  {deleteDialog.usedInvoiceNos.length > 0 && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-[11px] font-semibold text-amber-900">
+                      {tr(
+                        `সতর্কতা: এই প্রোডাক্টটি ইনভয়েস নং ${deleteDialog.usedInvoiceNos.map((n) => `#${n}`).join(', ')} এ ব্যবহৃত হয়েছে।`,
+                        `Warning: This product is referenced in Invoice No(s) ${deleteDialog.usedInvoiceNos.map((n) => `#${n}`).join(', ')}.`
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              {deleteDialog.mode === 'blocked' ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteDialog(null)}
+                  className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded font-bold cursor-pointer transition"
+                >
+                  {tr('ঠিক আছে', 'OK')}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteDialog(null)}
+                    className="px-4 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded font-bold cursor-pointer transition"
+                  >
+                    {tr('না', 'No')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={confirmDeleteProduct}
+                    className="px-4 py-1.5 bg-rose-700 hover:bg-rose-600 text-white rounded font-bold cursor-pointer transition inline-flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {tr('হ্যাঁ (Yes)', 'Yes, Delete')}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>

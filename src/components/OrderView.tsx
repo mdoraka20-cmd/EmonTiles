@@ -1376,32 +1376,15 @@ export const OrderView: React.FC<OrderViewProps> = ({
                 ? tr('চালানে পাঠানো হয়েছে', 'Already Sent')
                 : tr('সেভ + চালানে পাঠান', 'Save + Delivery')}
             </button>
-            {invoices.some((i) => i.no === invoiceNo) && (
+            {currentUser?.role === 'admin' && invoices.some((i) => i.no === invoiceNo) && (
               <button
                 type="button"
                 onClick={() => {
-                  const executeDelete = () => {
-                    onDeleteInvoice(invoiceNo);
-                    resetForm();
-                  };
-                  if (currentUser?.role === 'admin') {
-                    executeDelete();
-                  } else if (onRequireAdminAuth) {
-                    onRequireAdminAuth(
-                      tr(`চালান #${invoiceNo} মুছে ফেলা`, `Delete Invoice #${invoiceNo}`),
-                      executeDelete,
-                      tr(`গ্রাহক: ${custName}`, `Customer: ${custName}`)
-                    );
-                  } else {
-                    executeDelete();
-                  }
+                  onDeleteInvoice(invoiceNo);
+                  resetForm();
                 }}
                 className="px-3.5 py-2 bg-rose-700 hover:bg-rose-600 text-white rounded font-bold cursor-pointer transition shadow-xs flex items-center gap-1.5"
-                title={
-                  currentUser?.role === 'admin'
-                    ? tr('সরাসরি চালান মুছুন (Admin Delete)', 'Delete Invoice')
-                    : tr('এডমিন পারমিশন নিয়ে মুছুন', 'Delete with Admin Approval')
-                }
+                title={tr('সরাসরি চালান মুছুন (Admin Delete)', 'Delete Invoice')}
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 {tr('চালান মুছুন', 'Delete Invoice')}
@@ -1758,7 +1741,9 @@ export const OrderView: React.FC<OrderViewProps> = ({
                 <th className="p-1.5">{tr('কাস্টমার ডিল', 'Customer Deal')}</th>
                 <th className="p-1.5 text-right w-18">{tr('মূল্য (৳)', 'Amount (৳)')}</th>
                 <th className="p-1.5 text-center w-14">{tr('ডেলিভারি', 'Delivery')}</th>
-                <th className="p-1.5 text-center w-8">{tr('মুছুন', 'Del')}</th>
+                {currentUser?.role === 'admin' && (
+                  <th className="p-1.5 text-center w-8">{tr('মুছুন', 'Del')}</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -1825,48 +1810,30 @@ export const OrderView: React.FC<OrderViewProps> = ({
                           : tr('পেন্ডিং', 'Pending')}
                       </span>
                     </td>
-                    <td className="p-1.5 text-center">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const executeDelete = () => {
+                    {currentUser?.role === 'admin' && (
+                      <td className="p-1.5 text-center">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
                             onDeleteInvoice(inv.no);
                             if (selectedRightInvoice?.no === inv.no) {
                               setSelectedRightInvoice(null);
                             }
-                          };
-                          if (currentUser?.role === 'admin') {
-                            executeDelete();
-                          } else if (onRequireAdminAuth) {
-                            onRequireAdminAuth(
-                              tr(`চালান #${inv.no} মুছে ফেলা`, `Delete Invoice #${inv.no}`),
-                              executeDelete,
-                              tr(
-                                `গ্রাহক: ${inv.custName} | মূল্য: ৳ ${formatMoney(sub2)}`,
-                                `Customer: ${inv.custName} | Amount: ৳ ${formatMoney(sub2)}`
-                              )
-                            );
-                          } else {
-                            executeDelete();
-                          }
-                        }}
-                        title={
-                          currentUser?.role === 'admin'
-                            ? tr('সরাসরি চালান মুছুন (Admin Delete)', 'Delete invoice directly (Admin)')
-                            : tr('এডমিন পারমিশন নিয়ে মুছুন', 'Requires admin permission to delete')
-                        }
-                        className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
+                          }}
+                          title={tr('সরাসরি চালান মুছুন (Admin Delete)', 'Delete invoice directly (Admin)')}
+                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
               {filteredInvoices.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-6 text-center text-slate-400">
+                  <td colSpan={currentUser?.role === 'admin' ? 7 : 6} className="p-6 text-center text-slate-400">
                     {invoices.length === 0
                       ? tr('কোনো চালান পাওয়া যায়নি', 'No invoices found')
                       : tr(
@@ -2004,44 +1971,20 @@ export const OrderView: React.FC<OrderViewProps> = ({
                 SMS
               </button>
             )}
-            <button
-              onClick={() => {
-                if (!selectedRightInvoice) return;
-                const executeDelete = () => {
+            {currentUser?.role === 'admin' && (
+              <button
+                onClick={() => {
+                  if (!selectedRightInvoice) return;
                   onDeleteInvoice(selectedRightInvoice.no);
                   setSelectedRightInvoice(null);
-                };
-
-                if (onRequireAdminAuth) {
-                  onRequireAdminAuth(
-                    tr(
-                      `চালান/ইনভয়েস #${selectedRightInvoice.no} স্থায়ীভাবে মুছে ফেলা`,
-                      `Permanently Delete Invoice #${selectedRightInvoice.no}`
-                    ),
-                    executeDelete,
-                    tr(
-                      `গ্রাহক: ${selectedRightInvoice.custName} | বিক্রয় মূল্য: ৳ ${formatMoney(
-                        selectedRightInvoice.items.reduce((s, it) => s + (it.total || 0), 0)
-                      )}`,
-                      `Customer: ${selectedRightInvoice.custName} | Sales Value: ৳ ${formatMoney(
-                        selectedRightInvoice.items.reduce((s, it) => s + (it.total || 0), 0)
-                      )}`
-                    )
-                  );
-                } else {
-                  executeDelete();
-                }
-              }}
-              disabled={!selectedRightInvoice}
-              className="px-3 py-1.5 bg-rose-700 hover:bg-rose-600 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded font-bold transition cursor-pointer"
-              title={
-                currentUser?.role === 'staff'
-                  ? tr('ইউজার হিসেবে ডিলিট করতে এডমিন পারমিশন প্রয়োজন', 'Admin permission required for staff delete')
-                  : tr('চালান মুছে ফেলুন (Direct Admin Delete)', 'Delete invoice (Admin)')
-              }
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+                }}
+                disabled={!selectedRightInvoice}
+                className="px-3 py-1.5 bg-rose-700 hover:bg-rose-600 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded font-bold transition cursor-pointer"
+                title={tr('চালান মুছে ফেলুন (Direct Admin Delete)', 'Delete invoice (Admin)')}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>
