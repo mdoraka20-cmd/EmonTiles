@@ -24,6 +24,8 @@ import {
   Megaphone,
   MessageSquare,
   ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 
 interface HeaderToolbarProps {
@@ -36,6 +38,8 @@ interface HeaderToolbarProps {
   onLogout?: () => void;
   permissions?: StaffPermissions;
   notice?: NoticeBanner;
+  isSidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
 }
 
 interface NavItem {
@@ -85,6 +89,8 @@ export const HeaderToolbar: React.FC<HeaderToolbarProps> = ({
   onLogout,
   permissions,
   notice,
+  isSidebarOpen = true,
+  onToggleSidebar,
 }) => {
   const { lang, tr } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -103,33 +109,51 @@ export const HeaderToolbar: React.FC<HeaderToolbarProps> = ({
       {/* ================= DESKTOP LEFT DARK SIDEBAR (>= md) ================= */}
       <aside
         aria-label={tr('প্রধান নেভিগেশন', 'Main Navigation')}
-        className="hidden md:flex md:w-[252px] lg:w-[260px] shrink-0 bg-[#111322] text-slate-300 flex-col justify-between border-r border-slate-800/80 select-none"
+        aria-hidden={!isSidebarOpen}
+        className={`hidden md:flex shrink-0 bg-[#111322] text-slate-300 select-none overflow-hidden transition-all duration-200 ease-out ${
+          isSidebarOpen
+            ? 'md:w-[252px] lg:w-[260px] border-r border-slate-800/80 opacity-100'
+            : 'md:w-0 border-r-0 opacity-0 pointer-events-none'
+        }`}
       >
-        {/* Top Brand Identity */}
-        <div className="px-5 pt-5 pb-4 border-b border-white/[0.07]">
-          <button
-            type="button"
-            onClick={() => handleSelectTab('dashboard')}
-            className="w-full flex items-center gap-3 text-left group cursor-pointer"
-            title={shop.name}
-          >
-            <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
-              {shop.logoUrl ? (
-                <img src={shop.logoUrl} alt={shop.name} className="w-full h-full object-cover" />
-              ) : (
-                <Building2 className="w-4.5 h-4.5 text-teal-400" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-white group-hover:text-teal-300 transition-colors truncate tracking-tight">
-                {shop.name}
+        <div className="w-[252px] lg:w-[260px] h-full flex flex-col justify-between shrink-0">
+          {/* Top Brand Identity */}
+          <div className="px-4 pt-4 pb-3.5 border-b border-white/[0.07] flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => handleSelectTab('dashboard')}
+              className="flex items-center gap-3 text-left group cursor-pointer min-w-0 flex-1"
+              title={shop.name}
+            >
+              <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+                {shop.logoUrl ? (
+                  <img src={shop.logoUrl} alt={shop.name} className="w-full h-full object-cover" />
+                ) : (
+                  <Building2 className="w-4.5 h-4.5 text-teal-400" />
+                )}
               </div>
-              <div className="text-[11px] text-slate-400 truncate">
-                {tr('স্টোর ম্যানেজমেন্ট', 'Store Management')}
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-white group-hover:text-teal-300 transition-colors truncate tracking-tight">
+                  {shop.name}
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {tr('স্টোর ম্যানেজমেন্ট', 'Store Management')}
+                </div>
               </div>
-            </div>
-          </button>
-        </div>
+            </button>
+
+            {onToggleSidebar && (
+              <button
+                type="button"
+                onClick={onToggleSidebar}
+                title={tr('সাইডবার লুকান', 'Hide Sidebar')}
+                aria-label={tr('সাইডবার লুকান', 'Hide Sidebar')}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer transition-colors shrink-0"
+              >
+                <PanelLeftClose className="w-4 h-4" />
+              </button>
+            )}
+          </div>
 
         {/* Vertical Navigation Links */}
         <nav className="flex-1 overflow-y-auto px-3.5 py-4 space-y-1">
@@ -208,6 +232,7 @@ export const HeaderToolbar: React.FC<HeaderToolbarProps> = ({
               </button>
             )}
           </div>
+        </div>
         </div>
       </aside>
 
@@ -348,6 +373,8 @@ interface TopOverviewBarProps {
   onLogout?: () => void;
   permissions?: StaffPermissions;
   notice?: NoticeBanner;
+  isSidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
 }
 
 export const TopOverviewBar: React.FC<TopOverviewBarProps> = ({
@@ -358,6 +385,8 @@ export const TopOverviewBar: React.FC<TopOverviewBarProps> = ({
   onLogout,
   permissions,
   notice,
+  isSidebarOpen = true,
+  onToggleSidebar,
 }) => {
   const { lang, tr } = useLanguage();
   const navItems = getVisibleNavItems(currentUser, permissions);
@@ -373,7 +402,30 @@ export const TopOverviewBar: React.FC<TopOverviewBarProps> = ({
   return (
     <div className="hidden md:block shrink-0 bg-white border-b border-slate-200/80">
       <div className="px-6 py-3 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-3 min-w-0">
+          {onToggleSidebar && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              title={
+                isSidebarOpen
+                  ? tr('সাইডবার লুকান', 'Hide Sidebar')
+                  : tr('সাইডবার দেখান', 'Show Sidebar')
+              }
+              aria-label={
+                isSidebarOpen
+                  ? tr('সাইডবার লুকান', 'Hide Sidebar')
+                  : tr('সাইডবার দেখান', 'Show Sidebar')
+              }
+              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition-colors shrink-0"
+            >
+              {isSidebarOpen ? (
+                <PanelLeftClose className="w-4 h-4" />
+              ) : (
+                <PanelLeftOpen className="w-4 h-4" />
+              )}
+            </button>
+          )}
           <h1 className="text-lg font-bold text-slate-900 tracking-tight truncate">
             {pageTitle}
           </h1>

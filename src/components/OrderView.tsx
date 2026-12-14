@@ -382,21 +382,10 @@ export const OrderView: React.FC<OrderViewProps> = ({
     setSelectedProductId(pId);
     const defaultRate = prod.price || prod.rate || 0;
     setItemRate(String(defaultRate));
-
-    if (prod.isTile) {
-      setItemBox('1');
-      setItemPiece('0');
-      const sft = Math.round((prod.sftPack || 0) * 100) / 100;
-      setItemSft(sft.toFixed(2));
-      const tot = Math.round(sft * defaultRate * 100) / 100;
-      setItemTotal(tot.toFixed(2));
-    } else {
-      setItemBox('0');
-      setItemPiece('1');
-      setItemSft('0.00');
-      const tot = Math.round(1 * defaultRate * 100) / 100;
-      setItemTotal(tot.toFixed(2));
-    }
+    setItemBox('0.00');
+    setItemPiece('0.00');
+    setItemSft('0.00');
+    setItemTotal('0.00');
   };
 
   // Box / Piece changed -> Calc Sft & Total
@@ -1475,14 +1464,14 @@ export const OrderView: React.FC<OrderViewProps> = ({
           {/* Item Add Row */}
           <div className="bg-slate-50 border border-slate-300 rounded-lg p-2.5">
             <div className="grid grid-cols-12 gap-1.5 items-end">
-              <div className="col-span-12 sm:col-span-4">
-                <label className="block text-slate-700 font-semibold mb-0.5 flex items-center justify-between gap-1">
-                  <span>{tr('পণ্য নির্বাচন (Product) :', 'Select Product :')}</span>
-                  <span className="text-[10px] text-emerald-700 font-bold">
+              <div className="col-span-12 sm:col-span-4 min-w-0">
+                <label className="text-slate-700 font-semibold mb-0.5 flex items-center justify-between gap-2 whitespace-nowrap">
+                  <span className="truncate">{tr('পণ্য নির্বাচন (Product) :', 'Select Product :')}</span>
+                  <span className="text-[10px] text-emerald-700 font-bold shrink-0">
                     {tr(`মোট ${products.length} টি`, `${products.length} items`)}
                   </span>
                 </label>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <div className="flex-1 min-w-0">
                     <ProductSearchSelect
                       products={products}
@@ -1507,9 +1496,13 @@ export const OrderView: React.FC<OrderViewProps> = ({
                 <label className="block text-slate-700 font-semibold mb-0.5">{tr('বক্স (Box)', 'Box')}</label>
                 <input
                   type="number"
+                  step="any"
                   value={itemBox}
+                  onFocus={(e) => {
+                    if (parseNum(e.target.value) === 0) e.target.select();
+                  }}
                   onChange={(e) => handleBoxPieceChange(e.target.value, itemPiece)}
-                  placeholder="0"
+                  placeholder="0.00"
                   className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono text-center text-slate-900 font-bold"
                 />
               </div>
@@ -1518,9 +1511,13 @@ export const OrderView: React.FC<OrderViewProps> = ({
                 <label className="block text-slate-700 font-semibold mb-0.5">{tr('পিস', 'Piece')}</label>
                 <input
                   type="number"
+                  step="any"
                   value={itemPiece}
+                  onFocus={(e) => {
+                    if (parseNum(e.target.value) === 0) e.target.select();
+                  }}
                   onChange={(e) => handleBoxPieceChange(itemBox, e.target.value)}
-                  placeholder="0"
+                  placeholder="0.00"
                   className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono text-center text-slate-900 font-bold"
                 />
               </div>

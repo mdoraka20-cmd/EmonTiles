@@ -32,6 +32,7 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => StorageService.isUserLoggedIn());
   const [staffPermissions, setStaffPermissions] = useState<StaffPermissions>(() => StorageService.getStaffPermissions());
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
   const handleLogout = () => {
     StorageService.setAuthSession(false);
@@ -390,6 +391,8 @@ export default function App() {
         onLogout={handleLogout}
         permissions={staffPermissions}
         notice={notice}
+        isSidebarOpen={isSidebarOpen}
+        onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
       />
 
       <div className="flex-1 flex flex-col min-w-0 md:overflow-hidden">
@@ -401,6 +404,8 @@ export default function App() {
           onLogout={handleLogout}
           permissions={staffPermissions}
           notice={notice}
+          isSidebarOpen={isSidebarOpen}
+          onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
         />
 
         <main className="flex-1 overflow-y-auto">
