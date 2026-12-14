@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Customer, Invoice, Payment, Product, ShopConfig, AppUser, ContactsInfo } from '../types';
 import { StorageService, defaultContactsInfo } from '../services/storage';
 import { formatMoney, getTodayLocalDateStr } from '../utils/numberWords';
 import { useLanguage } from '../contexts/LanguageContext';
+import { DBL_CERAMICS_MIN_ID, DBL_CERAMICS_MAX_ID } from '../data/dblCeramicsProducts';
 import {
   FileText,
   DollarSign,
@@ -25,6 +26,7 @@ import {
   TrendingUp,
   TrendingDown,
   Zap,
+  Search,
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -61,6 +63,144 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [donutMode, setDonutMode] = useState<'payment' | 'category'>('payment');
   const [invoiceFilter, setInvoiceFilter] = useState<'all' | 'due' | 'paid'>('all');
   const [hoveredBarIdx, setHoveredBarIdx] = useState<number | null>(null);
+
+  // Dashboard Top-Right Product Stock Quick Search (Full Live Product List: old, new, updated)
+  const [stockSearchQuery, setStockSearchQuery] = useState('');
+  const [stockSearchCategory, setStockSearchCategory] = useState<string>('all');
+  const [stockInOnly, setStockInOnly] = useState(false);
+  const [isStockSearchOpen, setIsStockSearchOpen] = useState(false);
+  const [stockSearchIdx, setStockSearchIdx] = useState(0);
+  const [selectedStockProductId, setSelectedStockProductId] = useState<number | null>(null);
+  const [stockVisibleLimit, setStockVisibleLimit] = useState(() => Math.max(2000, products.length));
+  const stockSearchBoxRef = useRef<HTMLDivElement>(null);
+  const stockSearchInputRef = useRef<HTMLInputElement>(null);
+  const stockListRef = useRef<HTMLUListElement>(null);
+
+  const selectedStockProduct = useMemo(
+    () => (selectedStockProductId !== null ? products.find((p) => p.id === selectedStockProductId) || null : null),
+    [products, selectedStockProductId]
+  );
+
+  const productCategories = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      if (p.category && p.category.trim()) {
+        set.add(p.category.trim());
+      }
+    });
+    return Array.from(set).sort();
+  }, [products]);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (stockSearchBoxRef.current && !stockSearchBoxRef.current.contains(e.target as Node)) {
+        setIsStockSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  useEffect(() => {
+    if (isStockSearchOpen) {
+      stockSearchInputRef.current?.focus();
+    }
+  }, [isStockSearchOpen]);
+
+  useEffect(() => {
+    setStockSearchIdx(0);
+    setStockVisibleLimit(Math.max(2000, products.length));
+  }, [stockSearchQuery, stockSearchCategory, stockInOnly, products.length]);
+
+  useEffect(() => {
+    if (isStockSearchOpen && stockListRef.current && stockListRef.current.children[stockSearchIdx]) {
+      const activeEl = stockListRef.current.children[stockSearchIdx] as HTMLElement;
+      activeEl.scrollIntoView({ block: 'nearest' });
+    }
+  }, [stockSearchIdx, isStockSearchOpen]);
+
+  const stockSearchResults = useMemo(() => {
+    let base =
+      stockSearchCategory === 'all'
+        ? products
+        : products.filter((p) => (p.category || '').trim() === stockSearchCategory);
+
+    if (stockInOnly) {
+      base = base.filter(
+        (p) => (p.stockBox || 0) > 0 || (p.stockPiece || 0) > 0 || (p.stockSft || 0) > 0
+      );
+    }
+
+    const q = stockSearchQuery.trim().toLowerCase();
+    const norm = (s: string) => s.toLowerCase().replace(/[\s\-_*]+/g, '');
+    const qNorm = norm(q);
+
+    if (!q) {
+      // Show newly added custom products first (newest first), followed by full existing & updated catalog
+      const isCustomId = (id: number) =>
+        id > 3010770 && (id < DBL_CERAMICS_MIN_ID || id > DBL_CERAMICS_MAX_ID);
+      return [...base].sort((a, b) => {
+        const aCustom = isCustomId(a.id) ? 1 : 0;
+        const bCustom = isCustomId(b.id) ? 1 : 0;
+        if (aCustom !== bCustom) return bCustom - aCustom;
+        if (aCustom && bCustom) return b.id - a.id;
+        return a.id - b.id;
+      });
+    }
+
+    const scored: Array<{ prod: Product; score: number }> = [];
+    for (const p of base) {
+      const code = (p.code || '').toLowerCase();
+      const name = (p.name || '').toLowerCase();
+      const cat = (p.category || '').toLowerCase();
+      const vendor = (p.vendor || '').toLowerCase();
+      const grade = (p.grade || '').toLowerCase();
+      const idStr = String(p.id);
+      const sizeTokens = p.w && p.h ? [`${p.w}x${p.h}`, `${p.w}*${p.h}`, `${p.w} x ${p.h}`] : [];
+      const codeNorm = norm(code);
+      const nameNorm = norm(name);
+
+      let score = 0;
+      if (code === q || idStr === q || (qNorm && codeNorm === qNorm)) score = 100;
+      else if (code.startsWith(q) || (qNorm && codeNorm.startsWith(qNorm))) score = 80;
+      else if (name.startsWith(q) || (qNorm && nameNorm.startsWith(qNorm))) score = 65;
+      else if (
+        code.includes(q) ||
+        name.includes(q) ||
+        (qNorm && (codeNorm.includes(qNorm) || nameNorm.includes(qNorm)))
+      )
+        score = 45;
+      else if (
+        cat.includes(q) ||
+        vendor.includes(q) ||
+        grade.includes(q) ||
+        idStr.includes(q) ||
+        sizeTokens.some((sz) => sz.includes(q) || (qNorm && norm(sz).includes(qNorm)))
+      )
+        score = 25;
+
+      if (score > 0) scored.push({ prod: p, score });
+    }
+
+    scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.prod.id - b.prod.id));
+    return scored.map((s) => s.prod);
+  }, [products, stockSearchQuery, stockSearchCategory, stockInOnly]);
+
+  const visibleStockResults = useMemo(
+    () => stockSearchResults.slice(0, stockVisibleLimit),
+    [stockSearchResults, stockVisibleLimit]
+  );
+
+  const handleStockListScroll = () => {
+    const el = stockListRef.current;
+    if (!el) return;
+    if (
+      stockVisibleLimit < stockSearchResults.length &&
+      el.scrollTop + el.clientHeight >= el.scrollHeight - 80
+    ) {
+      setStockVisibleLimit((prev) => Math.min(stockSearchResults.length, prev + 150));
+    }
+  };
 
   const resolvedContacts = contactsInfo || defaultContactsInfo;
   const today = getTodayLocalDateStr();
@@ -372,8 +512,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="p-4 sm:p-6 space-y-5 max-w-[1440px] mx-auto">
-      {/* Compact Store Context & Contacts Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Compact Store Context, Quick Stock Search & Contacts Strip */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
           <span className="font-bold text-slate-800 text-sm">{shop.name}</span>
           <span aria-hidden="true">·</span>
@@ -396,15 +536,363 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowContactsModal(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#111322] hover:bg-slate-800 text-amber-300 rounded-lg text-xs font-bold shadow-xs cursor-pointer transition-colors whitespace-nowrap shrink-0"
-        >
-          <Phone className="w-3.5 h-3.5 text-teal-400 shrink-0" />
-          <span>{tr('যোগাযোগ / সাপোর্ট', 'Contacts')}</span>
-        </button>
+        {/* Right Side: Quick Product Code Stock Search + Contacts */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+          <div ref={stockSearchBoxRef} className="relative w-full sm:w-80 md:w-96">
+            <div
+              onClick={() => {
+                setIsStockSearchOpen(true);
+                stockSearchInputRef.current?.focus();
+              }}
+              className={`flex items-center gap-2 bg-white border rounded-xl px-3 py-2 text-xs transition shadow-2xs cursor-text ${
+                isStockSearchOpen
+                  ? 'border-[#357A78] ring-2 ring-[#357A78]/20'
+                  : 'border-slate-200/90 hover:border-slate-300'
+              }`}
+            >
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+
+              {selectedStockProduct && !isStockSearchOpen ? (
+                <div className="flex items-center justify-between gap-1.5 flex-1 min-w-0 overflow-hidden">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                    <span className="font-mono font-bold text-[11px] bg-slate-900 text-white px-1.5 py-0.5 rounded shrink-0">
+                      {selectedStockProduct.code || `#${selectedStockProduct.id}`}
+                    </span>
+                    <span className="font-semibold text-slate-900 truncate text-xs">
+                      {selectedStockProduct.name}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setStockSearchQuery('');
+                      setSelectedStockProductId(null);
+                      setIsStockSearchOpen(false);
+                    }}
+                    title={tr('মুছুন', 'Clear')}
+                    className="p-0.5 text-slate-400 hover:text-slate-700 rounded cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <input
+                  ref={stockSearchInputRef}
+                  type="text"
+                  value={stockSearchQuery}
+                  onFocus={() => {
+                    setIsStockSearchOpen(true);
+                    setStockSearchIdx(0);
+                  }}
+                  onChange={(e) => {
+                    setStockSearchQuery(e.target.value);
+                    setIsStockSearchOpen(true);
+                    setStockSearchIdx(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (!isStockSearchOpen && (e.key === 'ArrowDown' || e.key === 'Enter')) {
+                      setIsStockSearchOpen(true);
+                      return;
+                    }
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setStockSearchIdx((prev) => {
+                        const next = prev < stockSearchResults.length - 1 ? prev + 1 : 0;
+                        if (next >= stockVisibleLimit) {
+                          setStockVisibleLimit(Math.min(stockSearchResults.length, next + 150));
+                        }
+                        return next;
+                      });
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setStockSearchIdx((prev) => {
+                        const next = prev > 0 ? prev - 1 : Math.max(0, stockSearchResults.length - 1);
+                        if (next >= stockVisibleLimit) {
+                          setStockVisibleLimit(stockSearchResults.length);
+                        }
+                        return next;
+                      });
+                    } else if (e.key === 'Enter' && stockSearchResults[stockSearchIdx]) {
+                      e.preventDefault();
+                      const chosen = stockSearchResults[stockSearchIdx];
+                      setSelectedStockProductId(chosen.id);
+                      setStockSearchQuery('');
+                      setIsStockSearchOpen(false);
+                    } else if (e.key === 'Escape') {
+                      setIsStockSearchOpen(false);
+                    }
+                  }}
+                  placeholder={
+                    selectedStockProduct
+                      ? `${selectedStockProduct.code || `#${selectedStockProduct.id}`} - ${selectedStockProduct.name}`
+                      : tr(
+                          'প্রোডাক্ট কোড বা নাম দিয়ে স্টক দেখুন...',
+                          'Search product code to check stock...'
+                        )
+                  }
+                  className="w-full bg-transparent outline-none text-slate-900 placeholder:text-slate-400 font-medium text-xs"
+                />
+              )}
+
+              {isStockSearchOpen && stockSearchQuery && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setStockSearchQuery('');
+                    stockSearchInputRef.current?.focus();
+                  }}
+                  title={tr('মুছুন', 'Clear')}
+                  className="p-0.5 text-slate-400 hover:text-slate-700 rounded cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Product Code & Stock Dropdown Menu (Full Live Product Catalog) */}
+            {isStockSearchOpen && (
+              <div className="absolute right-0 left-0 sm:left-auto sm:w-[min(92vw,520px)] top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-96 flex flex-col text-xs">
+                <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <select
+                      value={stockSearchCategory}
+                      onChange={(e) => setStockSearchCategory(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                      className="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] text-slate-800 font-semibold max-w-[165px]"
+                    >
+                      <option value="all">
+                        {tr(`সব ক্যাটাগরি (${products.length})`, `All Categories (${products.length})`)}
+                      </option>
+                      {productCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[10px] font-bold text-slate-700 cursor-pointer select-none"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={stockInOnly}
+                        onChange={(e) => setStockInOnly(e.target.checked)}
+                        className="accent-[#357A78]"
+                      />
+                      {tr('স্টক আছে', 'In Stock')}
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-[#357A78] font-bold">
+                      {visibleStockResults.length}/{stockSearchResults.length} {tr('টি পণ্য', 'Items')}
+                    </span>
+                    {stockVisibleLimit < stockSearchResults.length && (
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setStockVisibleLimit(stockSearchResults.length);
+                        }}
+                        className="px-1.5 py-0.5 bg-[#357A78] hover:bg-[#2a6361] text-white rounded text-[10px] font-bold cursor-pointer"
+                      >
+                        {tr('সব দেখুন', 'Show All')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <ul
+                  ref={stockListRef}
+                  onScroll={handleStockListScroll}
+                  className="overflow-y-auto divide-y divide-slate-100 flex-1"
+                >
+                  {visibleStockResults.map((p, idx) => {
+                    const boxVal = p.stockBox || 0;
+                    const pieceVal = p.stockPiece || 0;
+                    const hasStock = boxVal > 0 || pieceVal > 0 || (p.stockSft || 0) > 0;
+                    const isHighlighted = idx === stockSearchIdx;
+                    const isSelected = selectedStockProductId === p.id;
+
+                    return (
+                      <li
+                        key={p.id}
+                        onMouseEnter={() => setStockSearchIdx(idx)}
+                        onClick={() => {
+                          setSelectedStockProductId(p.id);
+                          setStockSearchQuery('');
+                          setIsStockSearchOpen(false);
+                        }}
+                        className={`px-3 py-2.5 cursor-pointer transition-colors flex items-center justify-between gap-2.5 ${
+                          isHighlighted ? 'bg-teal-50/90' : 'hover:bg-slate-50'
+                        } ${isSelected ? 'border-l-4 border-[#357A78] bg-teal-50/60' : ''}`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono font-bold text-[11px] bg-slate-900 text-white px-1.5 py-0.5 rounded shrink-0">
+                              {p.code || `#${p.id}`}
+                            </span>
+                            <span className="font-semibold text-slate-900 truncate">
+                              {p.name}
+                            </span>
+                            {p.vendor && (
+                              <span className="text-[10px] text-purple-700 bg-purple-50 border border-purple-200 px-1.5 rounded font-medium">
+                                {p.vendor}
+                              </span>
+                            )}
+                            {p.grade && (
+                              <span
+                                className={`text-[10px] font-bold px-1.5 rounded ${
+                                  p.grade === 'A'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : p.grade === 'B'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-rose-100 text-rose-800'
+                                }`}
+                              >
+                                {tr(`গ্রেড ${p.grade}`, `Grade ${p.grade}`)}
+                              </span>
+                            )}
+                            {p.isTile && p.w && p.h && (
+                              <span className="text-[10px] text-slate-500 font-mono">
+                                ({p.w}×{p.h}")
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2 truncate">
+                            <span>{p.category || 'Tiles'}</span>
+                            <span>·</span>
+                            <span className="font-mono tabular-nums text-slate-700 font-semibold">
+                              ৳{formatMoney(p.price || 0)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div
+                            className={`font-mono tabular-nums font-bold text-xs px-2 py-0.5 rounded-md border ${
+                              hasStock
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                : 'bg-slate-100 border-slate-200 text-slate-500'
+                            }`}
+                          >
+                            {boxVal}/{String(pieceVal).padStart(2, '0')}
+                          </div>
+                          <div className="text-[10px] text-slate-500 font-medium mt-0.5">
+                            {boxVal} {tr('বক্স', 'Box')} · {pieceVal} {tr('পিস', 'Pcs')}
+                            {p.isTile ? ` · ${(p.stockSft || 0).toFixed(1)} Sft` : ''}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+
+                  {stockVisibleLimit < stockSearchResults.length && (
+                    <li className="p-2 text-center bg-slate-50">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setStockVisibleLimit((prev) => Math.min(stockSearchResults.length, prev + 200));
+                        }}
+                        className="px-3 py-1 bg-teal-100 hover:bg-teal-200 text-teal-900 font-bold rounded text-[11px] cursor-pointer"
+                      >
+                        {tr(
+                          `আরও ${stockSearchResults.length - stockVisibleLimit} টি পণ্য দেখুন...`,
+                          `Load ${stockSearchResults.length - stockVisibleLimit} more items...`
+                        )}
+                      </button>
+                    </li>
+                  )}
+
+                  {stockSearchResults.length === 0 && (
+                    <li className="p-6 text-center text-slate-400">
+                      {tr(
+                        `"${stockSearchQuery}" কোড বা নামে কোনো পণ্য পাওয়া যায়নি।`,
+                        `No product found matching "${stockSearchQuery}".`
+                      )}
+                    </li>
+                  )}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowContactsModal(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#111322] hover:bg-slate-800 text-amber-300 rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-colors whitespace-nowrap shrink-0"
+          >
+            <Phone className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+            <span>{tr('যোগাযোগ / সাপোর্ট', 'Contacts')}</span>
+          </button>
+        </div>
       </div>
+
+      {/* Selected Product Stock Quick Result Banner */}
+      {selectedStockProduct && (
+        <div className="bg-white border border-teal-200 rounded-2xl px-4 sm:px-5 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 text-[#357A78] flex items-center justify-center shrink-0">
+              <Package className="w-4.5 h-4.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-mono font-bold text-xs bg-slate-900 text-white px-2 py-0.5 rounded">
+                  {selectedStockProduct.code || `#${selectedStockProduct.id}`}
+                </span>
+                <span className="font-bold text-slate-900 text-sm truncate">
+                  {selectedStockProduct.name}
+                </span>
+                {selectedStockProduct.grade && (
+                  <span className="text-[11px] font-semibold text-slate-600">
+                    · {tr(`গ্রেড ${selectedStockProduct.grade}`, `Grade ${selectedStockProduct.grade}`)}
+                  </span>
+                )}
+              </div>
+              <div className="text-xs text-slate-500 mt-0.5">
+                {selectedStockProduct.category || 'Tiles'}
+                {selectedStockProduct.isTile && selectedStockProduct.w && selectedStockProduct.h
+                  ? ` · ${selectedStockProduct.w}×${selectedStockProduct.h}"`
+                  : ''}
+                {' · '}
+                {tr('দর:', 'Rate:')} <span className="font-mono tabular-nums font-semibold text-slate-800">৳{formatMoney(selectedStockProduct.price || 0)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 shrink-0">
+            <div className="text-right">
+              <div className="text-[11px] font-medium text-slate-500">
+                {tr('বর্তমান স্টক (বক্স / পিস)', 'Current Stock (Box / Piece)')}
+              </div>
+              <div className="flex items-baseline justify-end gap-2">
+                <span className="text-lg font-bold font-mono tabular-nums text-emerald-700">
+                  {selectedStockProduct.stockBox || 0}/{String(selectedStockProduct.stockPiece || 0).padStart(2, '0')}
+                </span>
+                <span className="text-xs font-semibold text-slate-600">
+                  ({selectedStockProduct.stockBox || 0} {tr('বক্স', 'Box')}, {selectedStockProduct.stockPiece || 0} {tr('পিস', 'Pcs')})
+                </span>
+                {selectedStockProduct.isTile && (
+                  <span className="text-xs font-mono tabular-nums text-slate-500">
+                    · {(selectedStockProduct.stockSft || 0).toFixed(1)} Sft
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSelectedStockProductId(null)}
+              aria-label={tr('বন্ধ করুন', 'Dismiss')}
+              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Top KPI Cards Panel (White Canvas with Soft Tinted Metric Tiles matching Reference) */}
       <section className="bg-white rounded-2xl border border-slate-200/75 p-4 sm:p-5 shadow-2xs">
