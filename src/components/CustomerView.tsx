@@ -228,16 +228,18 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
     }
   };
 
-  const filteredCustomers = customers.filter((c) => {
-    const q = searchQuery.toLowerCase().trim();
-    return (
-      !q ||
-      c.name.toLowerCase().includes(q) ||
-      c.phone.includes(q) ||
-      c.address.toLowerCase().includes(q) ||
-      String(c.id).includes(q)
-    );
-  });
+  const filteredCustomers = customers
+    .filter((c) => {
+      const q = searchQuery.toLowerCase().trim();
+      return (
+        !q ||
+        c.name.toLowerCase().includes(q) ||
+        c.phone.includes(q) ||
+        c.address.toLowerCase().includes(q) ||
+        String(c.id).includes(q)
+      );
+    })
+    .sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
 
   // Purchased items for currently selected customer
   const customerInvoices = selectedCust

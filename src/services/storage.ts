@@ -394,14 +394,16 @@ export class StorageService {
   static getCustomers(): Customer[] {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.CUSTOMERS);
-      return data ? JSON.parse(data) : initialCustomers;
+      const list: Customer[] = data ? JSON.parse(data) : initialCustomers;
+      return [...list].sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
     } catch {
-      return initialCustomers;
+      return [...initialCustomers].sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
     }
   }
 
   static saveCustomers(customers: Customer[]) {
-    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(customers));
+    const sorted = [...customers].sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(sorted));
   }
 
   static getInvoices(): Invoice[] {

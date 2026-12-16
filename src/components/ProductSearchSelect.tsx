@@ -251,12 +251,12 @@ export const ProductSearchSelect: React.FC<ProductSearchSelectProps> = ({
         <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
 
         {selectedProd && !isOpen ? (
-          <div className="flex items-center justify-between gap-1 flex-1 min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-1.5 flex-1 min-w-0">
             <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
               <span className="font-mono font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded text-[11px] shrink-0">
                 {selectedProd.code}
               </span>
-              <span className="font-semibold text-slate-900 truncate text-[11px]">
+              <span className="font-semibold text-slate-900 truncate text-[11px] min-w-0">
                 {selectedProd.name}
               </span>
               {selectedProd.isTile && selectedProd.w && selectedProd.h && (
@@ -278,6 +278,9 @@ export const ProductSearchSelect: React.FC<ProductSearchSelectProps> = ({
                 </span>
               )}
             </div>
+            <span className="text-[10px] font-mono font-bold text-blue-700 shrink-0 whitespace-nowrap">
+              [{tr('স্টক:', 'Stock:')} {selectedProd.stockBox || 0}/{String(selectedProd.stockPiece || 0).padStart(2, '0')}]
+            </span>
             {!disabled && (
               <button
                 type="button"

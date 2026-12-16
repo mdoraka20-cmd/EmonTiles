@@ -116,7 +116,7 @@ export class FirestoreSyncService {
         (snap) => {
           const custs: Customer[] = [];
           snap.forEach((d) => custs.push(d.data() as Customer));
-          custs.sort((a, b) => a.id - b.id);
+          custs.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
           StorageService.saveCustomers(custs);
           if (callbacks.onCustomersUpdate) callbacks.onCustomersUpdate(custs);
           StorageService.notifyUpdate();

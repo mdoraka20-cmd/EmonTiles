@@ -644,7 +644,7 @@ export const OrderView: React.FC<OrderViewProps> = ({
         deal: deal.trim(),
         openDue: 0,
       };
-      const updatedCustomers = [...StorageService.getCustomers(), customerToUse];
+      const updatedCustomers = [customerToUse, ...StorageService.getCustomers()];
       StorageService.saveCustomers(updatedCustomers);
     }
 

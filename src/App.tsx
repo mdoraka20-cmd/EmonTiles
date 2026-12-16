@@ -263,8 +263,9 @@ export default function App() {
       updated = [...currentCustomers];
       updated[existingIdx] = cust;
     } else {
-      updated = [...currentCustomers, cust];
+      updated = [cust, ...currentCustomers];
     }
+    updated.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
     setCustomers(updated);
     StorageService.saveCustomers(updated);
     FirestoreSyncService.syncSaveCustomer(cust).catch(console.error);
